@@ -1,0 +1,17 @@
+[package]
+name = "safe-vault"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "SafeVault: collateral vault that only moves funds when MedianGuard vouches for the price"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = "30"
+
+[dev-dependencies]
+soroban-sdk = { version = "30", features = ["testutils"] }
+median-guard = { path = "../median-guard" }
+mock-oracle = { path = "../mock-oracle" }

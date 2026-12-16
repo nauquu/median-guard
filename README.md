@@ -1,0 +1,163 @@
+# MedianGuard — multi-oracle median price guard for Soroban
+
+**The damage scenario.** A lending pool prices collateral from a single oracle feed.
+That feed flash-spikes +50% for one update — a bug, a manipulated source, a stale
+publisher. In the same ledger, an attacker borrows against inflated collateral and
+drains the pool; or honest users get liquidated at a price that never existed.
+The pool did nothing wrong except trust one feed's word.
+
+MedianGuard removes that single point of failure. It reads several independent
+oracle feeds, normalizes them to one scale, drops stale readings, trims outliers
+by quorum, and only vouches for a price when enough feeds mutually agree.
+Consumers call `guard()` and abort when it refuses — demonstrated end-to-end by
+**SafeVault**, a collateral vault whose withdrawals fail on-chain when feeds
+diverge or freeze.
+
+## Live on Stellar testnet
+
+| Contract | ID |
+|---|---|
+| MedianGuard LIVE (BTC/USD) | [`CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG`](https://stellar.expert/explorer/testnet/contract/CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG) |
+| MedianGuard DEMO (XLM/USD, mock feeds) | [`CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H`](https://stellar.expert/explorer/testnet/contract/CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H) |
+| SafeVault (native XLM) | [`CA2TWFX7UUOB454MDNPKLCSTSGZ7ZJDAK3YQCZSR4LNU3RHFBYZOY4ZJ`](https://stellar.expert/explorer/testnet/contract/CA2TWFX7UUOB454MDNPKLCSTSGZ7ZJDAK3YQCZSR4LNU3RHFBYZOY4ZJ) |
+| Mock oracles A / B / C | `CDZMQTVAGCMJHUONQJ3LM3KPHRDD7RJYQLNHT4MPMZSMANFC7J32JT2F` · `CB3MJ2A3MDWYZ4YRAPCBLR5MWUOJJP4RZUBNBC67ZACMYPYBFWQEULGO` · `CBOEPATBVSARPOAUPJSIL772PBFR3J3DAKLXTUGHFUSMDFHL4XZ66OT2` |
+
+Sample transactions (2026-12-16):
+
+- ✅ **Guard pass** — `check(100 bps)` on the live BTC guard, quorum 3/3, max deviation 53 bps:
+  [`9b34386e…fff7ad6`](https://stellar.expert/explorer/testnet/tx/9b34386e7f9753e702eb56eb67b1a85c7b480c6a2f45c5a178e7bb509fff7ad6)
+- ⛔ **Divergence block** — SafeVault withdrawal after injecting +50%/−50% mock feeds, failed on-chain, no funds moved:
+  [`d5fe7082…f06334`](https://stellar.expert/explorer/testnet/tx/d5fe7082f6fb4d5f5f980567409e59fe70693fe190b0bbcf79ea9d9625f06334)
+- ⛔ **Stale block** — SafeVault withdrawal after freezing 2 of 3 feeds for 2h (max age 1h), failed on-chain:
+  [`dd884740…67c34`](https://stellar.expert/explorer/testnet/tx/dd884740c426940dae6970bb133346cff478fb9256695feb945ad9cd7e767c34)
+- ✅ **Vault withdrawal at guarded price** ($0.117434):
+  [`52388c1a…e86f3c`](https://stellar.expert/explorer/testnet/tx/52388c1ad1eb566eb45fec08edc4e1028226d6fc3dbd4786dd570ccc65e86f3c)
+
+At deploy time the live guard read BTC/USD from three independent sources —
+Reflector CEX/DEX $44,723.70, Reflector DEX $44,965.15 (+53 bps), RedStone
+$44,699.80 (−5 bps) — median **$44,723.70**, guard passing at a 100 bps budget.
+
+## How it works
+
+```
+ Reflector CEX/DEX ─┐  SEP-40, 14dp
+ Reflector DEX ─────┤  SEP-40, 14dp        ┌─────────────┐   guard(bps)    ┌───────────┐
+ RedStone adapter ──┘  pull, 8dp     ───▶  │ MedianGuard │ ──────────────▶ │ SafeVault │
+   (any SEP-40 / RedStone feed)            │ normalize   │  median or      │ withdraw  │
+                                           │ drop stale  │  typed error    │ only if   │
+                                           │ quorum trim │                 │ guard ok  │
+                                           └─────────────┘                 └───────────┘
+                                                  ▲
+                              SEP-40 drop-in: lastprice() = guarded median
+```
+
+1. **Normalize** every feed to 14 decimals in `i128` (feeds in the wild return
+   7/8/14 decimals — all handled before any median or bps math).
+2. **Drop stale** readings older than `max_age_secs`; unreadable/broken oracles
+   are skipped, never fatal.
+3. **Quorum outlier trimming:** fresh feeds are clustered by mutual agreement
+   within the caller's deviation budget. If the largest cluster has at least
+   `min_quorum` feeds, `guard()` returns the cluster median and emits
+   `OutlierFiltered` per excluded feed — one broken oracle neither poisons the
+   price nor DoSes consumers. Only when agreeing feeds drop below quorum does
+   it fail with `Divergence`.
+4. **Typed errors:** `Divergence` / `Stale` / `NotEnoughFeeds`, so consumers
+   and UIs can react precisely. `check()` is the non-failing variant that
+   returns a full report and records `GuardRejected` events on-chain.
+5. **SEP-40 drop-in:** MedianGuard implements `lastprice / decimals /
+   resolution / base / assets` itself. Any contract consuming a single SEP-40
+   oracle gains median + quorum protection by changing one contract ID.
+
+### Contract API (MedianGuard)
+
+| Function | Returns |
+|---|---|
+| `quote()` | Per-feed price/age/deviation + median over fresh feeds (never fails) |
+| `median_price()` | Median, or `Stale` / `NotEnoughFeeds` |
+| `guard(max_deviation_bps)` | Quorum-cluster median, or typed error |
+| `check(max_deviation_bps)` | `GuardReport { ok, median, max_deviation_bps, fresh_count, quorum_count, filtered_count, reason }` |
+| `lastprice(asset)` / `decimals()` / `resolution()` / `base()` / `assets()` | SEP-40 interface |
+| `set_feeds` / `set_params` / `transfer_admin` | Admin only, emit `ConfigUpdated` |
+
+SafeVault: `deposit(from, amount)`, `withdraw(to, amount)` (guard-gated),
+`balance_of(who)`, `collateral_value_usd(who)`.
+
+## Demo UI
+
+`frontend/index.html` — a single static page (Stellar SDK via CDN, RPC
+simulation for reads, no wallet needed to watch):
+
+- **Live Testnet mode:** real Reflector + RedStone BTC/USD feeds, per-feed
+  price/age/deviation, guarded median, adjustable deviation budget. Testnet
+  feeds update sparsely, so this instance allows 2h-old readings and shows
+  each feed's age instead of pretending to be real-time.
+- **Fault-Injection mode:** three mock XLM/USD oracles + SafeVault. One-click
+  real testnet transactions: deposit, withdraw, inject a +50% spike (trimmed
+  by quorum, withdrawal still works), inject divergence or staleness
+  (withdrawal fails on-chain with a verifiable hash), reset.
+
+Serve it with any static server, e.g. `python3 -m http.server -d frontend`.
+The demo signs with an embedded throwaway **testnet** keypair (worthless
+testnet XLM) so judges can trigger fault injection without a wallet. Never
+reuse that key anywhere else.
+
+## Build, test, deploy
+
+```bash
+cargo test                 # 22 unit tests (16 MedianGuard + 6 SafeVault)
+./scripts/deploy.sh        # build + deploy everything to testnet, write
+                           # deployments.json + frontend/config.js, extend TTLs
+./scripts/extend-ttl.sh    # re-extend contract TTLs (~31 days)
+```
+
+Requires Rust + `wasm32v1-none` target and Stellar CLI ≥ 30. `deploy.sh` is
+the one-command redeploy for testnet resets/archival; it seeds mock prices
+from the live Reflector XLM/USD reading.
+
+## Edge cases covered by tests
+
+| Case | Behavior |
+|---|---|
+| Median, odd / even feed count | Middle value / average of middle two |
+| Decimals mismatch 6/7/8/14 dp across feeds | Normalized to 14 dp, exact median |
+| One feed flash-spikes +10% | Trimmed by quorum, guard passes, `OutlierFiltered` emitted |
+| Feeds pairwise divergent | `Divergence` (agreeing cluster < `min_quorum`) |
+| `min_quorum` = all feeds, one outlier | `Divergence` (strict mode) |
+| Stale feed with wild price | Excluded from median |
+| Quorum lost to staleness | `Stale` error |
+| Feed returns no data / contract missing | Skipped; `NotEnoughFeeds` if quorum unmet |
+| SEP-40 `lastprice` wrong asset / all stale | `None` |
+| Vault withdrawal under divergence / staleness | Fails `PriceUntrusted`, funds unmoved |
+| Non-admin reconfiguration | Auth failure |
+
+## Honest limitations
+
+- **Quorum trimming cannot fix majority corruption.** If ≥ `min_quorum` feeds
+  are manipulated in the same direction, the cluster median is wrong. Feed
+  independence is an admin responsibility; MedianGuard makes the tradeoff
+  explicit and configurable, it does not eliminate it.
+- **RedStone is a pull oracle.** Its adapter only serves prices someone has
+  written on-chain; on testnet that payload can be ~1h old. MedianGuard treats
+  it as an optional source — missing/stale RedStone data is skipped like any
+  other unreadable feed, with Reflector SEP-40 feeds as the backbone.
+- **Testnet feed cadence is sparse.** The live instance's 2h `max_age_secs`
+  is a testnet concession, shown openly in the UI; production would use
+  minutes.
+- **One asset per instance** (by design — deploy one MedianGuard per asset,
+  each with its own feed set and quorum parameters).
+- Demo mock prices are static between injections and the demo key is public
+  by design; both are testnet-only demo mechanics, labeled as such in the UI.
+
+## Layout
+
+```
+contracts/median-guard/   MedianGuard (quorum median guard + SEP-40 drop-in)
+contracts/safe-vault/     SafeVault consumer (guard-gated withdrawals)
+contracts/mock-oracle/    Admin-controlled SEP-40 oracle for fault injection
+frontend/                 Static demo UI (live + fault-injection modes)
+scripts/deploy.sh         One-command testnet redeploy
+scripts/extend-ttl.sh     TTL extension for all deployed contracts
+deployments.json          Current testnet contract IDs
+```
+
+MIT licensed. Built for Stellar Hacks: Full Orbit (DoraHacks), testnet only.

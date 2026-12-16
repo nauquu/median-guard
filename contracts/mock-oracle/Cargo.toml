@@ -1,0 +1,15 @@
+[package]
+name = "mock-oracle"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Admin-controlled SEP-40 mock oracle for MedianGuard fault-injection demos (testnet only)"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = "30"
+
+[dev-dependencies]
+soroban-sdk = { version = "30", features = ["testutils"] }

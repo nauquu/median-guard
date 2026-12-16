@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MedianGuard — multi-oracle median price guard for Soroban</title>
+<style>
+  :root{
+    --bg:#0a0e1a; --panel:#111827; --panel2:#0f172a; --line:#1f2a44;
+    --text:#e5eaf5; --muted:#8b98b8; --accent:#2dd4bf; --accent2:#818cf8;
+    --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1100px 500px at 70% -10%,#16224a 0%,var(--bg) 55%);
+       color:var(--text);font:15px/1.55 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}
+  .wrap{max-width:1060px;margin:0 auto;padding:28px 18px 60px}
+  header h1{font-size:34px;margin:0;letter-spacing:-.5px}
+  header h1 .grad{background:linear-gradient(90deg,var(--accent),var(--accent2));
+    -webkit-background-clip:text;background-clip:text;color:transparent}
+  header p{color:var(--muted);max-width:760px;margin:8px 0 0}
+  .tabs{display:flex;gap:8px;margin:24px 0 16px;flex-wrap:wrap}
+  .tab{padding:9px 16px;border:1px solid var(--line);border-radius:999px;background:var(--panel);
+       color:var(--muted);cursor:pointer;font-weight:600}
+  .tab.active{color:#06231f;background:linear-gradient(90deg,var(--accent),#5eead4);border-color:transparent}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
+        border-radius:14px;padding:16px}
+  .card h3{margin:0 0 2px;font-size:14px}
+  .card .addr{font-family:var(--mono);font-size:11px;color:var(--muted);word-break:break-all}
+  .price{font-family:var(--mono);font-size:26px;margin:10px 0 2px}
+  .meta{color:var(--muted);font-size:13px}
+  .pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:700}
+  .pill.ok{background:rgba(52,211,153,.15);color:var(--ok)}
+  .pill.bad{background:rgba(248,113,113,.15);color:var(--bad)}
+  .pill.warn{background:rgba(251,191,36,.15);color:var(--warn)}
+  .hero{display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:space-between;
+        background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
+        border-radius:14px;padding:20px;margin-bottom:14px}
+  .hero .median{font-family:var(--mono);font-size:42px;line-height:1}
+  .hero .label{color:var(--muted);font-size:13px;text-transform:uppercase;letter-spacing:.08em}
+  .bar{height:6px;background:#1c2745;border-radius:99px;margin-top:10px;position:relative;overflow:hidden}
+  .bar i{position:absolute;top:0;bottom:0;left:50%;background:var(--accent);border-radius:99px}
+  .bar i.neg{background:var(--accent2)}
+  button.act{padding:10px 14px;border-radius:10px;border:1px solid var(--line);background:#16213d;
+    color:var(--text);cursor:pointer;font-weight:600}
+  button.act:hover{border-color:var(--accent)}
+  button.act:disabled{opacity:.45;cursor:wait}
+  button.danger:hover{border-color:var(--bad)}
+  button.primary{background:linear-gradient(90deg,var(--accent),#5eead4);color:#06231f;border:none}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+  input[type=number]{width:90px;padding:9px;border-radius:10px;border:1px solid var(--line);
+    background:var(--panel2);color:var(--text);font-family:var(--mono)}
+  input[type=range]{accent-color:var(--accent)}
+  .log{margin-top:16px;font-family:var(--mono);font-size:12.5px}
+  .log div{padding:7px 10px;border:1px solid var(--line);border-radius:8px;margin-top:6px;background:rgba(15,23,42,.6)}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .small{font-size:12.5px;color:var(--muted)}
+  .hidden{display:none}
+  footer{margin-top:34px;color:var(--muted);font-size:13px}
+  code{font-family:var(--mono);font-size:12.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Median<span class="grad">Guard</span></h1>
+    <p>A multi-oracle median price guard for Soroban. Independent feeds are normalized,
+       stale readings dropped, outliers trimmed by quorum — and consumers like SafeVault
+       refuse to move funds when the price cannot be trusted. Testnet only.</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" id="tab-live">Live Testnet · BTC/USD</button>
+    <button class="tab" id="tab-demo">Fault-Injection Demo · XLM/USD + SafeVault</button>
+  </div>
+
+  <!-- LIVE MODE -->
+  <section id="mode-live">
+    <div class="hero">
+      <div>
+        <div class="label">Guarded median · BTC/USD</div>
+        <div class="median" id="live-median">…</div>
+        <div class="meta" id="live-sub">reading feeds…</div>
+      </div>
+      <div>
+        <div class="label">Guard check</div>
+        <div style="margin:6px 0"><span class="pill warn" id="live-status">…</span></div>
+        <label class="small">deviation budget
+          <input type="range" id="live-threshold" min="10" max="500" step="10" value="100">
+          <span id="live-threshold-val">100 bps</span></label>
+      </div>
+    </div>
+    <div class="grid" id="live-feeds"></div>
+    <p class="small">Feeds: Reflector CEX/DEX + Reflector DEX (SEP-40, 14 decimals) and the
+      RedStone adapter (pull oracle, 8 decimals) — normalized on-chain to 14 decimals.
+      Testnet feeds update sparsely, so this instance allows readings up to 2h old and
+      shows each feed's age. Contract
+      <a id="live-contract-link" target="_blank" rel="noopener"></a></p>
+  </section>
+
+  <!-- DEMO MODE -->
+  <section id="mode-demo" class="hidden">
+    <div class="hero">
+      <div>
+        <div class="label">Guarded median · XLM/USD (mock feeds)</div>
+        <div class="median" id="demo-median">…</div>
+        <div class="meta" id="demo-sub">reading feeds…</div>
+      </div>
+      <div>
+        <div class="label">SafeVault balance (demo account)</div>
+        <div class="median" id="vault-balance" style="font-size:30px">…</div>
+        <div class="meta" id="vault-value"></div>
+      </div>
+      <div>
+        <div class="label">Guard check · 100 bps</div>
+        <div style="margin:6px 0"><span class="pill warn" id="demo-status">…</span></div>
+        <div class="meta" id="demo-quorum"></div>
+      </div>
+    </div>
+    <div class="grid" id="demo-feeds"></div>
+
+    <div class="card" style="margin-top:14px">
+      <h3>Try it — real testnet transactions, signed by the embedded demo key</h3>
+      <div class="row">
+        <input type="number" id="amount" value="10" min="1"> <span class="meta">XLM</span>
+        <button class="act primary" id="btn-deposit">Deposit to SafeVault</button>
+        <button class="act primary" id="btn-withdraw">Withdraw (guard-checked)</button>
+      </div>
+      <div class="row">
+        <button class="act danger" id="btn-spike">Inject spike: feed A +50%</button>
+        <button class="act danger" id="btn-diverge">Inject divergence: A +50%, B −50%</button>
+        <button class="act danger" id="btn-stale">Inject staleness: freeze A + B</button>
+        <button class="act" id="btn-reset">Reset feeds</button>
+      </div>
+      <p class="small">One spiking feed is trimmed by quorum and withdrawals keep working at the
+        honest price. Divergence or staleness below quorum makes the withdrawal transaction
+        fail on-chain — no funds move. The demo secret below is a throwaway testnet keypair
+        holding worthless testnet XLM; never reuse it.</p>
+      <div class="log" id="tx-log"></div>
+    </div>
+    <p class="small">Contracts: MedianGuard (demo) <a id="demo-contract-link" target="_blank" rel="noopener"></a>
+      · SafeVault <a id="vault-contract-link" target="_blank" rel="noopener"></a></p>
+  </section>
+
+  <footer>
+    MedianGuard also implements SEP-40 (<code>lastprice / decimals / resolution / base / assets</code>),
+    so any Soroban contract can swap a single oracle for MedianGuard by changing one contract ID.
+    Prices refresh every 15s via RPC simulation — no wallet needed to watch.
+  </footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@17.5.0/dist/stellar-sdk.min.js"></script>
+<script src="config.js"></script>
+<script>
+const CFG = window.MEDIANGUARD_CONFIG;
+const Sdk = window.StellarSdk;
+const rpc = new Sdk.rpc.Server(CFG.rpcUrl);
+const demoKey = Sdk.Keypair.fromSecret(CFG.demoSecret);
+const EXPLORER = "https://stellar.expert/explorer/testnet";
+const $ = id => document.getElementById(id);
+
+const LIVE_LABELS = ["Reflector CEX/DEX", "Reflector DEX", "RedStone adapter"];
+const DEMO_LABELS = ["Mock oracle A", "Mock oracle B", "Mock oracle C"];
+let liveThreshold = 100;
+let cachedWithdraw = null; // {sorobanData, auth} from a healthy withdraw simulation
+
+function fmtPrice(raw, dp) {
+  if (raw === 0n || raw === "0") return "—";
+  const v = BigInt(raw), scale = 10n ** 14n;
+  const whole = v / scale;
+  let frac = (v % scale).toString().padStart(14, "0").slice(0, dp);
+  return "$" + whole.toLocaleString("en-US") + "." + frac;
+}
+function fmtAge(s) {
+  s = Number(s);
+  if (s < 90) return s + "s old";
+  if (s < 5400) return Math.round(s / 60) + "m old";
+  return (s / 3600).toFixed(1) + "h old";
+}
+function shortAddr(a) { return a.slice(0, 6) + "…" + a.slice(-4); }
+
+async function simulate(contractId, method, args = []) {
+  const account = await rpc.getAccount(CFG.demoAccount);
+  const contract = new Sdk.Contract(contractId);
+  const tx = new Sdk.TransactionBuilder(account, {
+    fee: "100000", networkPassphrase: CFG.networkPassphrase,
+  }).addOperation(contract.call(method, ...args)).setTimeout(60).build();
+  const sim = await rpc.simulateTransaction(tx);
+  if (Sdk.rpc.Api.isSimulationError(sim)) throw new Error(sim.error);
+  return { value: Sdk.scValToNative(sim.result.retval), sim, tx };
+}
+
+function feedCard(label, addr, feed, dp) {
+  const dev = Number(feed.deviation_bps);
+  const width = Math.min(Math.abs(dev) / 5, 50); // 250bps = full half-bar
+  const bar = feed.fresh
+    ? `<div class="bar"><i class="${dev < 0 ? "neg" : ""}" style="${dev < 0
+        ? `right:50%;left:auto;width:${width}%` : `width:${width}%`}"></i></div>` : "";
+  return `<div class="card">
+    <h3>${label} <span class="pill ${feed.fresh ? "ok" : "bad"}">${feed.fresh ? "fresh" : "stale / no data"}</span></h3>
+    <div class="addr">${addr ? shortAddr(addr) : ""}</div>
+    <div class="price">${fmtPrice(feed.price, dp)}</div>
+    <div class="meta">${fmtAge(feed.age_secs)} · deviation ${dev > 0 ? "+" : ""}${dev} bps vs median</div>
+    ${bar}</div>`;
+}
+
+async function refreshLive() {
+  try {
+    const { value: q } = await simulate(CFG.guardLive, "quote");
+    const { value: report } = await simulate(CFG.guardLive, "check",
+      [Sdk.nativeToScVal(liveThreshold, { type: "u32" })]);
+    $("live-median").textContent = fmtPrice(q.median, 2);
+    $("live-sub").textContent =
+      `${q.fresh_count} fresh feeds · quorum ${report.quorum_count}` +
+      (report.filtered_count ? ` · ${report.filtered_count} outlier(s) trimmed` : "") +
+      ` · max deviation ${report.max_deviation_bps} bps`;
+    const st = $("live-status");
+    st.textContent = report.ok ? "✓ GUARD PASS" : "✗ BLOCKED · " + ["", "DIVERGENCE", "STALE", "NOT ENOUGH FEEDS"][report.reason];
+    st.className = "pill " + (report.ok ? "ok" : "bad");
+    $("live-feeds").innerHTML = q.feeds.map((f, i) =>
+      feedCard(LIVE_LABELS[i] || "Feed " + i, "", f, 2)).join("");
+  } catch (e) {
+    $("live-sub").textContent = "RPC error: " + e.message;
+  }
+}
+
+async function refreshDemo() {
+  try {
+    const { value: q } = await simulate(CFG.guardDemo, "quote");
+    const { value: report } = await simulate(CFG.guardDemo, "check",
+      [Sdk.nativeToScVal(100, { type: "u32" })]);
+    const { value: bal } = await simulate(CFG.safeVault, "balance_of",
+      [Sdk.nativeToScVal(CFG.demoAccount, { type: "address" })]);
+    $("demo-median").textContent = fmtPrice(q.median, 5);
+    $("demo-sub").textContent = `${q.fresh_count} fresh feeds · min quorum 2 of 3`;
+    $("vault-balance").textContent = (Number(bal) / 1e7).toLocaleString() + " XLM";
+    try {
+      const { value: val } = await simulate(CFG.safeVault, "collateral_value_usd",
+        [Sdk.nativeToScVal(CFG.demoAccount, { type: "address" })]);
+      $("vault-value").textContent = "≈ $" + (Number(val) / 1e7).toFixed(2) + " at guarded median";
+    } catch { $("vault-value").textContent = "value unavailable while guard blocks"; }
+    const st = $("demo-status");
+    st.textContent = report.ok ? "✓ GUARD PASS" : "✗ BLOCKED · " + ["", "DIVERGENCE", "STALE", "NOT ENOUGH FEEDS"][report.reason];
+    st.className = "pill " + (report.ok ? "ok" : "bad");
+    $("demo-quorum").textContent =
+      `quorum ${report.quorum_count} · trimmed ${report.filtered_count} · max dev ${report.max_deviation_bps} bps`;
+    $("demo-feeds").innerHTML = q.feeds.map((f, i) =>
+      feedCard(DEMO_LABELS[i], CFG.mockOracles[i], f, 5)).join("");
+    cacheWithdrawFootprint();
+  } catch (e) {
+    $("demo-sub").textContent = "RPC error: " + e.message;
+  }
+}
+
+// Cache a healthy withdraw simulation's footprint so a guard-blocked
+// withdrawal can still be sent and fail on-chain with a real tx hash
+// (prepareTransaction refuses to build transactions that fail simulation).
+async function cacheWithdrawFootprint() {
+  try {
+    const account = await rpc.getAccount(CFG.demoAccount);
+    const contract = new Sdk.Contract(CFG.safeVault);
+    const tx = new Sdk.TransactionBuilder(account, {
+      fee: "100000", networkPassphrase: CFG.networkPassphrase,
+    }).addOperation(contract.call("withdraw",
+      Sdk.nativeToScVal(CFG.demoAccount, { type: "address" }),
+      Sdk.nativeToScVal(1n, { type: "i128" }))).setTimeout(60).build();
+    const sim = await rpc.simulateTransaction(tx);
+    if (!Sdk.rpc.Api.isSimulationError(sim)) {
+      cachedWithdraw = { sorobanData: sim.transactionData, auth: sim.result.auth || [] };
+    }
+  } catch { /* keep previous cache */ }
+}
+
+function logTx(html) {
+  const div = document.createElement("div");
+  div.innerHTML = html;
+  $("tx-log").prepend(div);
+}
+
+async function sendCall(contractId, method, args, label) {
+  const account = await rpc.getAccount(CFG.demoAccount);
+  const contract = new Sdk.Contract(contractId);
+  let tx = new Sdk.TransactionBuilder(account, {
+    fee: "1000000", networkPassphrase: CFG.networkPassphrase,
+  }).addOperation(contract.call(method, ...args)).setTimeout(120).build();
+  try {
+    tx = await rpc.prepareTransaction(tx);
+  } catch (simErr) {
+    // Simulation failed — for withdraw this is the guard doing its job.
+    // Rebuild with the cached healthy footprint and send anyway so the
+    // rejection lands on-chain with a verifiable hash.
+    if (method !== "withdraw" || !cachedWithdraw) throw simErr;
+    const account2 = await rpc.getAccount(CFG.demoAccount);
+    tx = new Sdk.TransactionBuilder(account2, {
+      fee: "1000000", networkPassphrase: CFG.networkPassphrase,
+    }).addOperation(Sdk.Operation.invokeContractFunction({
+      contract: contractId, function: method, args, auth: cachedWithdraw.auth,
+    })).setSorobanData(cachedWithdraw.sorobanData.build()).setTimeout(120).build();
+    logTx(`⚠️ simulation says this will be blocked — sending anyway to record it on-chain…`);
+  }
+  tx.sign(demoKey);
+  const sent = await rpc.sendTransaction(tx);
+  if (sent.status === "ERROR") throw new Error("send failed: " + JSON.stringify(sent.errorResult));
+  logTx(`${label} → <a target="_blank" rel="noopener" href="${EXPLORER}/tx/${sent.hash}">${sent.hash.slice(0, 16)}…</a> pending…`);
+  for (let i = 0; i < 30; i++) {
+    await new Promise(r => setTimeout(r, 2000));
+    const got = await rpc.getTransaction(sent.hash);
+    if (got.status === "SUCCESS") {
+      logTx(`✅ ${label} succeeded · <a target="_blank" rel="noopener" href="${EXPLORER}/tx/${sent.hash}">view tx</a>`);
+      return got;
+    }
+    if (got.status === "FAILED") {
+      logTx(`⛔ ${label} FAILED on-chain (guard blocked it — no funds moved) · <a target="_blank" rel="noopener" href="${EXPLORER}/tx/${sent.hash}">view tx</a>`);
+      return got;
+    }
+  }
+  logTx(`⏳ ${label} still pending · <a target="_blank" rel="noopener" href="${EXPLORER}/tx/${sent.hash}">view tx</a>`);
+}
+
+async function busy(btn, fn) {
+  btn.disabled = true;
+  try { await fn(); } catch (e) { logTx("❌ " + e.message); }
+  btn.disabled = false;
+  refreshDemo();
+}
+
+const addrArg = a => Sdk.nativeToScVal(a, { type: "address" });
+const i128Arg = v => Sdk.nativeToScVal(BigInt(v), { type: "i128" });
+const u64Arg = v => Sdk.nativeToScVal(BigInt(v), { type: "u64" });
+const nowSec = () => Math.floor(Date.now() / 1000);
+
+async function mockPrices() {
+  const { value: q } = await simulate(CFG.guardDemo, "quote");
+  return q.feeds.map(f => BigInt(f.price));
+}
+async function setMock(i, price, ts) {
+  await sendCall(CFG.mockOracles[i], "set_price", [i128Arg(price), u64Arg(ts)],
+    `set ${DEMO_LABELS[i]}`);
+}
+
+$("btn-deposit").onclick = e => busy(e.target, async () => {
+  const amt = BigInt(Math.round(Number($("amount").value) * 1e7));
+  await sendCall(CFG.safeVault, "deposit", [addrArg(CFG.demoAccount), i128Arg(amt)], "deposit");
+});
+$("btn-withdraw").onclick = e => busy(e.target, async () => {
+  const amt = BigInt(Math.round(Number($("amount").value) * 1e7));
+  await sendCall(CFG.safeVault, "withdraw", [addrArg(CFG.demoAccount), i128Arg(amt)], "withdraw");
+});
+$("btn-spike").onclick = e => busy(e.target, async () => {
+  const p = await mockPrices();
+  const base = p[1] > 0n ? p[1] : p[0];
+  await setMock(0, base * 150n / 100n, nowSec());
+  logTx("💥 feed A spiked +50% — quorum should trim it; try Withdraw");
+});
+$("btn-diverge").onclick = e => busy(e.target, async () => {
+  const p = await mockPrices();
+  const base = p[2] > 0n ? p[2] : p[0];
+  await setMock(0, base * 150n / 100n, nowSec());
+  await setMock(1, base * 50n / 100n, nowSec());
+  logTx("💥 feeds diverged — no quorum; Withdraw should fail on-chain");
+});
+$("btn-stale").onclick = e => busy(e.target, async () => {
+  const p = await mockPrices();
+  await setMock(0, p[0], nowSec() - 7200);
+  await setMock(1, p[1], nowSec() - 7200);
+  logTx("🧊 feeds A+B frozen 2h ago (max age 1h) — Withdraw should fail on-chain");
+});
+$("btn-reset").onclick = e => busy(e.target, async () => {
+  const p = await mockPrices();
+  const fresh = p.filter(v => v > 0n).sort((a, b) => a < b ? -1 : 1);
+  const base = fresh.length ? fresh[Math.floor(fresh.length / 2)] : 11743424522927n;
+  for (let i = 0; i < 3; i++) await setMock(i, base, nowSec());
+  logTx("↩️ feeds reset to a common fresh price");
+});
+
+$("live-threshold").oninput = e => {
+  liveThreshold = Number(e.target.value);
+  $("live-threshold-val").textContent = liveThreshold + " bps";
+  refreshLive();
+};
+$("tab-live").onclick = () => switchTab(true);
+$("tab-demo").onclick = () => switchTab(false);
+function switchTab(live) {
+  $("tab-live").classList.toggle("active", live);
+  $("tab-demo").classList.toggle("active", !live);
+  $("mode-live").classList.toggle("hidden", !live);
+  $("mode-demo").classList.toggle("hidden", live);
+  live ? refreshLive() : refreshDemo();
+}
+
+for (const [id, addr] of [["live-contract-link", CFG.guardLive],
+                          ["demo-contract-link", CFG.guardDemo],
+                          ["vault-contract-link", CFG.safeVault]]) {
+  const a = $(id);
+  a.href = `${EXPLORER}/contract/${addr}`;
+  a.textContent = shortAddr(addr);
+}
+
+refreshLive();
+refreshDemo();
+setInterval(() => { refreshLive(); refreshDemo(); }, 15000);
+</script>
+</body>
+</html>
