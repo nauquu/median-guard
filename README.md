@@ -13,6 +13,15 @@ Consumers call `guard()` and abort when it refuses — demonstrated end-to-end b
 **SafeVault**, a collateral vault whose withdrawals fail on-chain when feeds
 diverge or freeze.
 
+**▶ Live demo: https://nauquu.github.io/median-guard/frontend/** — watch the
+live BTC/USD feeds, or open the
+[fault-injection mode](https://nauquu.github.io/median-guard/frontend/#demo)
+and break the oracles yourself (real testnet transactions, no wallet needed).
+
+![MedianGuard live mode: three BTC/USD feeds and the guarded median](docs/demo-live.png)
+
+![MedianGuard fault-injection mode: mock feeds, SafeVault, one-click attacks](docs/demo-fault-injection.png)
+
 ## Live on Stellar testnet
 
 | Contract | ID |
@@ -33,7 +42,8 @@ Sample transactions (2026-12-16):
 - ✅ **Vault withdrawal at guarded price** ($0.117434):
   [`52388c1a…e86f3c`](https://stellar.expert/explorer/testnet/tx/52388c1ad1eb566eb45fec08edc4e1028226d6fc3dbd4786dd570ccc65e86f3c)
 
-At deploy time the live guard read BTC/USD from three independent sources —
+At deploy time the live guard read BTC/USD (live testnet oracle feed values)
+from three independent sources —
 Reflector CEX/DEX $44,723.70, Reflector DEX $44,965.15 (+53 bps), RedStone
 $44,699.80 (−5 bps) — median **$44,723.70**, guard passing at a 100 bps budget.
 
@@ -76,11 +86,26 @@ $44,699.80 (−5 bps) — median **$44,723.70**, guard passing at a 100 bps budg
 | `median_price()` | Median, or `Stale` / `NotEnoughFeeds` |
 | `guard(max_deviation_bps)` | Quorum-cluster median, or typed error |
 | `check(max_deviation_bps)` | `GuardReport { ok, median, max_deviation_bps, fresh_count, quorum_count, filtered_count, reason }` |
-| `lastprice(asset)` / `decimals()` / `resolution()` / `base()` / `assets()` | SEP-40 interface |
-| `set_feeds` / `set_params` / `transfer_admin` | Admin only, emit `ConfigUpdated` |
+| `lastprice(asset)` / `decimals()` / `resolution()` / `base()` / `assets()` | SEP-40 interface. `lastprice()` returns the median over fresh feeds, or `None` when fresh feeds < `min_feeds`. It applies **no bps deviation threshold** — staleness (`max_age_secs`) and `min_feeds` from `set_params` are its only gates; consumers that need deviation enforcement call `guard(bps)` |
+| `set_feeds` / `set_params(max_age_secs, min_feeds, min_quorum)` / `transfer_admin` | Admin only, emit `ConfigUpdated` |
 
 SafeVault: `deposit(from, amount)`, `withdraw(to, amount)` (guard-gated),
 `balance_of(who)`, `collateral_value_usd(who)`.
+
+Integrating is a one-line change. SEP-40 consumers keep their code and just
+point the oracle address at MedianGuard; or call `guard()` directly for a
+deviation budget (this is exactly what SafeVault does before withdrawals):
+
+```rust
+#[contractclient(name = "MedianGuardClient")]
+pub trait MedianGuardInterface {
+    fn guard(env: Env, max_deviation_bps: u32) -> Result<i128, soroban_sdk::Error>;
+}
+// In the consumer, before moving funds (price is 14-decimal USD):
+let price = MedianGuardClient::new(&env, &guard_addr)
+    .try_guard(&100u32)               // 100 bps budget, quorum-trimmed
+    .map_err(|_| Error::PriceUntrusted)?;
+```
 
 ## Demo UI
 
@@ -99,7 +124,9 @@ simulation for reads, no wallet needed to watch):
 Serve it with any static server, e.g. `python3 -m http.server -d frontend`.
 The demo signs with an embedded throwaway **testnet** keypair (worthless
 testnet XLM) so judges can trigger fault injection without a wallet. Never
-reuse that key anywhere else.
+reuse that key anywhere else. Before every fault-injection action the page
+checks the demo wallet's XLM balance and auto-tops-up via friendbot when it
+drops below 100 XLM, so the demo cannot die from an empty gas tank.
 
 ## Build, test, deploy
 

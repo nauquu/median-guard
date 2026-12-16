@@ -137,6 +137,7 @@
         honest price. Divergence or staleness below quorum makes the withdrawal transaction
         fail on-chain — no funds move. The demo secret below is a throwaway testnet keypair
         holding worthless testnet XLM; never reuse it.</p>
+      <p class="small" id="gas-status">Demo wallet gas: checking…</p>
       <div class="log" id="tx-log"></div>
     </div>
     <p class="small">Contracts: MedianGuard (demo) <a id="demo-contract-link" target="_blank" rel="noopener"></a>
@@ -318,9 +319,40 @@ async function sendCall(contractId, method, args, label) {
   logTx(`⏳ ${label} still pending · <a target="_blank" rel="noopener" href="${EXPLORER}/tx/${sent.hash}">view tx</a>`);
 }
 
+async function demoXlmBalance() {
+  const res = await fetch(`https://horizon-testnet.stellar.org/accounts/${CFG.demoAccount}`);
+  if (res.status === 404) return 0; // account not funded yet
+  if (!res.ok) throw new Error("Horizon HTTP " + res.status);
+  const acct = await res.json();
+  const native = (acct.balances || []).find(b => b.asset_type === "native");
+  return native ? Number(native.balance) : 0;
+}
+
+// The demo must never die from an empty gas tank: before every
+// fault-injection action, top the demo wallet up via friendbot when low.
+async function ensureGas() {
+  const status = $("gas-status");
+  try {
+    let bal = await demoXlmBalance();
+    if (bal < 100) {
+      status.textContent =
+        `Demo wallet gas: ${bal.toFixed(2)} XLM — low, requesting friendbot top-up…`;
+      logTx("⛽ demo wallet below 100 XLM — calling friendbot…");
+      const res = await fetch(
+        `https://friendbot.stellar.org/?addr=${encodeURIComponent(CFG.demoAccount)}`);
+      if (!res.ok) throw new Error("friendbot HTTP " + res.status);
+      bal = await demoXlmBalance();
+      logTx(`⛽ friendbot top-up done — demo wallet now ${bal.toFixed(2)} XLM`);
+    }
+    status.textContent = `Demo wallet gas: ${bal.toFixed(2)} XLM (auto-tops-up via friendbot below 100 XLM)`;
+  } catch (e) {
+    status.textContent = "Demo wallet gas: could not verify (" + e.message + ") — proceeding anyway";
+  }
+}
+
 async function busy(btn, fn) {
   btn.disabled = true;
-  try { await fn(); } catch (e) { logTx("❌ " + e.message); }
+  try { await ensureGas(); await fn(); } catch (e) { logTx("❌ " + e.message); }
   btn.disabled = false;
   refreshDemo();
 }
@@ -399,6 +431,8 @@ for (const [id, addr] of [["live-contract-link", CFG.guardLive],
 
 refreshLive();
 refreshDemo();
+ensureGas();
+if (location.hash === "#demo") switchTab(false);
 setInterval(() => { refreshLive(); refreshDemo(); }, 15000);
 </script>
 </body>
