@@ -843,3 +843,93 @@ fn invalid_params_and_oversized_feed_list_rejected() {
     assert_eq!(client.guard(&0), P_44700);
     assert_eq!(client.check(&0).quorum_count, 16);
 }
+
+// ---------------------------------------------------------------------------
+// Chainlink feed (heartbeat-aware per-feed max age)
+// ---------------------------------------------------------------------------
+
+#[contract]
+pub struct MockChainlink;
+
+#[contractimpl]
+impl MockChainlink {
+    pub fn set(env: Env, price_14dp: i128, timestamp: u64) {
+        let s = env.storage().instance();
+        s.set(&symbol_short!("price"), &price_14dp);
+        s.set(&symbol_short!("ts"), &timestamp);
+    }
+    pub fn latest_round(
+        env: Env,
+        _data_id: BytesN<32>,
+        _decimals: u32,
+    ) -> Result<ChainlinkRound, ChainlinkError> {
+        let s = env.storage().instance();
+        let price: i128 = s.get(&symbol_short!("price")).unwrap_or(0);
+        if price == 0 {
+            return Err(ChainlinkError::NoDataPresent);
+        }
+        Ok(ChainlinkRound {
+            answer: soroban_sdk::I256::from_i128(&env, price),
+            round_id: 1,
+            timestamp: s.get(&symbol_short!("ts")).unwrap_or(0),
+        })
+    }
+}
+
+fn chainlink_feed(env: &Env, price: i128, timestamp: u64, max_age: u64) -> Feed {
+    let id = env.register(MockChainlink, ());
+    MockChainlinkClient::new(env, &id).set(&price, &timestamp);
+    Feed::Chainlink(ChainlinkFeed {
+        proxy: id,
+        data_id: BytesN::from_array(env, &[7u8; 32]),
+        max_age_secs: max_age,
+    })
+}
+
+#[test]
+fn chainlink_heartbeat_age_fresh_beyond_instance_bound() {
+    // Instance bound 2h; Chainlink reading 3.3h old with 24h heartbeat
+    // bound must count fresh alongside two fast SEP-40 feeds.
+    let env = Env::default();
+    let mut feeds = Vec::new(&env);
+    feeds.push_back(sep40_feed(&env, P_44700 - 50 * DOLLAR, NOW - 60, 14));
+    feeds.push_back(sep40_feed(&env, P_44700 + 50 * DOLLAR, NOW - 60, 14));
+    feeds.push_back(chainlink_feed(&env, P_44700, NOW - 11_741, 86_400));
+    let client = deploy(&env, feeds, 7_200, 3, 2);
+    let q = client.quote();
+    assert_eq!(q.fresh_count, 3);
+    assert!(q.sufficient);
+    assert_eq!(q.median, P_44700);
+    let report = client.check(&100);
+    assert!(report.ok);
+    assert_eq!(report.quorum_count, 3);
+}
+
+#[test]
+fn chainlink_stale_beyond_own_bound_excluded() {
+    let env = Env::default();
+    let mut feeds = Vec::new(&env);
+    feeds.push_back(sep40_feed(&env, P_44700 - 50 * DOLLAR, NOW - 60, 14));
+    feeds.push_back(sep40_feed(&env, P_44700 + 50 * DOLLAR, NOW - 60, 14));
+    // 25h old > 24h bound: excluded even though price agrees.
+    feeds.push_back(chainlink_feed(&env, P_44700, NOW - 90_000, 86_400));
+    let client = deploy(&env, feeds, 7_200, 3, 2);
+    let q = client.quote();
+    assert_eq!(q.fresh_count, 2);
+    assert!(!q.sufficient);
+    assert!(!client.check(&100).ok);
+}
+
+#[test]
+fn chainlink_outlier_trimmed_by_quorum() {
+    let env = Env::default();
+    let mut feeds = Vec::new(&env);
+    feeds.push_back(sep40_feed(&env, P_44700 - 50 * DOLLAR, NOW - 60, 14));
+    feeds.push_back(sep40_feed(&env, P_44700 + 50 * DOLLAR, NOW - 60, 14));
+    feeds.push_back(chainlink_feed(&env, P_44700 * 2, NOW - 3_600, 86_400));
+    let client = deploy(&env, feeds, 7_200, 2, 2);
+    let report = client.check(&100);
+    assert!(report.ok);
+    assert_eq!(report.filtered_count, 1);
+    assert_eq!(report.median, P_44700);
+}

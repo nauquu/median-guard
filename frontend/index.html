@@ -96,18 +96,15 @@
       </div>
     </div>
     <div class="grid" id="live-feeds"></div>
-    <p class="small">Feeds: Reflector CEX/DEX + Reflector DEX (SEP-40, 14 decimals) and the
-      RedStone adapter (pull oracle, 8 decimals) — normalized on-chain to 14 decimals.
-      Testnet feeds update sparsely, so this instance allows readings up to 2h old and
-      shows each feed's age. RedStone is a pull oracle: a stale payload is expected on
-      testnet and is excluded by design — the guard then runs on the fresh Reflector
-      feeds. With exactly 2 fresh feeds the median is the <b>average of the two</b>
-      (even-count median, not the upper value) and no outlier can be trimmed, so both
-      feeds must agree within your deviation budget or the guard blocks.
-      <b>Honest limitation:</b> both Reflector feeds come from one operator, so in
-      2-feed mode this is operator-diversity-poor — MedianGuard detects disagreement
-      and staleness, it cannot manufacture independent sources. A third independent
-      operator (DIA, planned) is what closes that gap. Contract
+    <p class="small">Feeds: Reflector CEX/DEX + Reflector DEX (SEP-40, 14 decimals),
+      Chainlink Data Feeds BTC/USD (push feed, 24h heartbeat — judged against its own
+      heartbeat-aware max age) and the RedStone adapter (pull oracle, 8 decimals) —
+      normalized on-chain to 14 decimals. This instance requires <b>3 fresh feeds</b>
+      and a quorum of 2 agreeing within your deviation budget, or it blocks.
+      <b>Operator diversity:</b> the two Reflector feeds share one operator; Chainlink
+      is a second independent operator, RedStone a third when its pull payload is fresh.
+      A stale RedStone payload is excluded by design and the guard still runs on
+      Reflector + Chainlink. Contract
       <a id="live-contract-link" target="_blank" rel="noopener"></a></p>
   </section>
 
@@ -181,7 +178,7 @@ const demoKey = Sdk.Keypair.fromSecret(CFG.demoSecret);
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 const $ = id => document.getElementById(id);
 
-const LIVE_LABELS = ["Reflector CEX/DEX", "Reflector DEX", "RedStone adapter"];
+const LIVE_LABELS = ["Reflector CEX/DEX", "Reflector DEX", "Chainlink Data Feeds", "RedStone adapter"];
 const DEMO_LABELS = ["Mock oracle A", "Mock oracle B", "Mock oracle C"];
 let liveThreshold = 100;
 let cachedWithdraw = null; // {sorobanData, auth} from a healthy withdraw simulation
@@ -258,10 +255,12 @@ async function refreshLive() {
     $("live-feeds").innerHTML = q.feeds.map((f, i) =>
       feedCard(LIVE_LABELS[i] || "Feed " + i, "", f, 2,
         i === 2
-          ? (f.fresh
-            ? "pull oracle · within 2h max age · written by RedStone relayer"
-            : "pull oracle · stale payload excluded by design; guard needs 2 agreeing fresh feeds or it blocks")
-          : "", report.ok ? report.median : q.median)).join("");
+          ? "push feed · 24h heartbeat, judged against its own max age"
+          : i === 3
+            ? (f.fresh
+              ? "pull oracle · within 2h max age · written by RedStone relayer"
+              : "pull oracle · stale payload excluded by design; guard needs 3 fresh feeds or it blocks")
+            : "", report.ok ? report.median : q.median)).join("");
   } catch (e) {
     $("live-sub").textContent = "RPC error: " + e.message;
   }

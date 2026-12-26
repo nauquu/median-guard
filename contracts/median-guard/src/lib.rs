@@ -36,7 +36,7 @@
 
 use soroban_sdk::{
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, vec,
-    Address, Env, String, Symbol, Vec,
+    Address, BytesN, Env, String, Symbol, Vec,
 };
 
 /// Every price MedianGuard returns is scaled by 10^14.
@@ -87,6 +87,37 @@ pub trait RedStoneAdapter {
 }
 
 // ---------------------------------------------------------------------------
+// Chainlink Data Feeds proxy interface (subset MedianGuard needs)
+// ---------------------------------------------------------------------------
+
+/// One Chainlink round. `answer` is scaled to the decimals requested in
+/// `latest_round`; MedianGuard requests PRICE_DECIMALS directly.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChainlinkRound {
+    pub answer: soroban_sdk::I256,
+    pub round_id: u64,
+    pub timestamp: u64,
+}
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+pub enum ChainlinkError {
+    NoDataPresent = 50,
+    InvalidDecimals = 51,
+    RoundsToZero = 52,
+}
+
+#[contractclient(name = "ChainlinkClient")]
+pub trait ChainlinkProxy {
+    fn latest_round(
+        env: Env,
+        data_id: BytesN<32>,
+        decimals: u32,
+    ) -> Result<ChainlinkRound, ChainlinkError>;
+}
+
+// ---------------------------------------------------------------------------
 // Configuration types
 // ---------------------------------------------------------------------------
 
@@ -104,6 +135,18 @@ pub struct RedStoneFeed {
     pub feed_id: String,
 }
 
+/// Chainlink Data Feeds are push feeds with a long heartbeat (24h on
+/// Stellar), so freshness is judged against this feed's own
+/// `max_age_secs` (heartbeat-aware) instead of the instance-wide bound
+/// that suits fast SEP-40 feeds. 0 means use the instance bound.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChainlinkFeed {
+    pub proxy: Address,
+    pub data_id: BytesN<32>,
+    pub max_age_secs: u64,
+}
+
 /// One configured oracle feed. The admin decides which feeds back the asset;
 /// MedianGuard itself is asset-agnostic.
 #[contracttype]
@@ -111,6 +154,7 @@ pub struct RedStoneFeed {
 pub enum Feed {
     Sep40(Sep40Feed),
     RedStone(RedStoneFeed),
+    Chainlink(ChainlinkFeed),
 }
 
 /// Full contract configuration, returned by `config()`.
@@ -668,14 +712,29 @@ impl MedianGuard {
         }; MAX_FEEDS as usize];
         let mut count = 0usize;
         for (i, feed) in cfg.feeds.iter().enumerate() {
-            let (price, timestamp) = match &feed {
-                Feed::Sep40(f) => Self::read_sep40(env, f),
-                Feed::RedStone(f) => Self::read_redstone(env, f),
+            let (price, timestamp, max_age) = match &feed {
+                Feed::Sep40(f) => {
+                    let (p, t) = Self::read_sep40(env, f);
+                    (p, t, cfg.max_age_secs)
+                }
+                Feed::RedStone(f) => {
+                    let (p, t) = Self::read_redstone(env, f);
+                    (p, t, cfg.max_age_secs)
+                }
+                Feed::Chainlink(f) => {
+                    let (p, t) = Self::read_chainlink(env, f);
+                    let bound = if f.max_age_secs == 0 {
+                        cfg.max_age_secs
+                    } else {
+                        f.max_age_secs
+                    };
+                    (p, t, bound)
+                }
             };
             let fresh = price > 0
                 && timestamp > 0
                 && timestamp <= now + FUTURE_TOLERANCE_SECS
-                && now.saturating_sub(timestamp) <= cfg.max_age_secs;
+                && now.saturating_sub(timestamp) <= max_age;
             out[count] = Reading {
                 index: i as u32,
                 price,
@@ -729,6 +788,20 @@ impl MedianGuard {
             normalize(raw_u128 as i128, REDSTONE_DECIMALS),
             ts_ms / 1000,
         )
+    }
+
+    fn read_chainlink(env: &Env, feed: &ChainlinkFeed) -> (i128, u64) {
+        let client = ChainlinkClient::new(env, &feed.proxy);
+        // Request the answer already scaled to PRICE_DECIMALS (14); the
+        // proxy stores 18 and rescales, so no local decimal math is needed.
+        let round = match client.try_latest_round(&feed.data_id, &PRICE_DECIMALS) {
+            Ok(Ok(r)) => r,
+            _ => return (0, 0),
+        };
+        match round.answer.to_i128() {
+            Some(v) if v > 0 => (v, round.timestamp),
+            _ => (0, 0),
+        }
     }
 }
 

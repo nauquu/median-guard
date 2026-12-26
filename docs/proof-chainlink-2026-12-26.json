@@ -1,0 +1,81 @@
+{
+  "captured_at_utc": "2026-12-26T17:12:28Z",
+  "network": "testnet",
+  "gate": {
+    "chainlink": {
+      "proxy": "CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4",
+      "data_id": "01a0b4d920000332000000000000000000000000000000000000000000000000",
+      "description": "BTC/USD",
+      "decimals": 18,
+      "answer_18dp": "49463859060346690000000",
+      "price_usd": 49463.85906034669,
+      "round_id": 2779,
+      "timestamp": 1798293314,
+      "age_secs_at_check": 11741,
+      "heartbeat": "24h (Chainlink Stellar docs)"
+    },
+    "redstone_given": {
+      "contract": "CA4ANRUJLWRNEY6JT46LP2O7YM2R7HJWYWWIQUPW3WQEYXTV7GHIPC3L",
+      "description": "RedStone Price Feed for BTC",
+      "feed_id": "BTC",
+      "decimals": 8,
+      "price_usd": 49329.05758897,
+      "package_timestamp_ms": 1798282440000,
+      "age_secs_at_check": 22610,
+      "fresh_2h": false,
+      "note": "same price/timestamp as existing adapter CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3"
+    },
+    "reflector": {
+      "fresh": true,
+      "age_secs": 55,
+      "prices_usd": [
+        49353.392947985696,
+        49073.26176340642
+      ]
+    },
+    "verdict": "3 independent fresh operators NOT feasible now (RedStone stale 6.3h); 3 fresh feeds across 2 operators (Reflector+Chainlink) feasible and deployed"
+  },
+  "new_live_instance": {
+    "contract": "CAVL4YLQTYVCAYKI7ZQKVTRZIKQXFV5VT6CONQE34GNOEPGPZDLDEDSI",
+    "min_feeds": 3,
+    "min_quorum": 2,
+    "max_age_secs": 7200,
+    "chainlink_max_age_secs": 86400,
+    "quote": {
+      "fresh_count": 3,
+      "median_usd": 49353.392947985696,
+      "feeds": [
+        {
+          "label": "Reflector CEX/DEX",
+          "age_secs": 145,
+          "deviation_bps": 0,
+          "fresh": true
+        },
+        {
+          "label": "Reflector DEX",
+          "age_secs": 145,
+          "deviation_bps": -56,
+          "fresh": true
+        },
+        {
+          "label": "Chainlink BTC/USD",
+          "age_secs": 11831,
+          "deviation_bps": 22,
+          "fresh": true
+        },
+        {
+          "label": "RedStone BTC",
+          "age_secs": 22705,
+          "fresh": false
+        }
+      ]
+    },
+    "check_100bps": {
+      "ok": true,
+      "quorum_count": 3,
+      "filtered_count": 0,
+      "max_deviation_bps": 56
+    }
+  },
+  "tests": "cargo test 39/39 (30 median-guard incl. 3 new Chainlink + 9 safe-vault)"
+}

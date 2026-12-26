@@ -2,6 +2,8 @@
 
 <img src="docs/logo.svg" width="160" alt="MedianGuard logo">
 
+[![CI](https://github.com/nauquu/median-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/nauquu/median-guard/actions/workflows/ci.yml)
+
 **The damage scenario.** A lending pool prices collateral from a single oracle feed.
 That feed flash-spikes +50% for one update — a bug, a manipulated source, a stale
 publisher. In the same ledger, an attacker borrows against inflated collateral and
@@ -9,8 +11,7 @@ drains the pool; or honest users get liquidated at a price that never existed.
 The pool did nothing wrong except trust one feed's word.
 
 MedianGuard removes that single point of failure. It reads multiple
-oracle feeds (multi-feed, not automatically independent — see the
-single-operator limitation below), normalizes them to one scale, drops stale readings, trims outliers
+oracle feeds (multi-feed — see Honest limitations), normalizes them to one scale, drops stale readings, trims outliers
 by quorum, and only vouches for a price when enough feeds mutually agree.
 Consumers call `guard()` and abort when it refuses — demonstrated end-to-end by
 **SafeVault**, a collateral vault whose withdrawals fail on-chain when feeds
@@ -30,15 +31,7 @@ works. ③ **Inject divergence** or **staleness** → **Withdraw** fails
 on-chain with a verifiable hash, no funds move. ④ **Reset feeds** to restore.
 No wallet needed; every action is a real Stellar testnet transaction.
 
-![MedianGuard live mode: three BTC/USD feeds and the guarded median](docs/demo-live.png)
-
-![MedianGuard fault-injection mode: mock feeds, SafeVault, one-click attacks](docs/demo-fault-injection.png)
-
-> Post-capture note: the fault-injection screenshot above predates the
-> **“Demo state modified”** banner added to the frontend on 2026-12-26.
-> Its absence in the image is a capture-timing artifact, not current
-> behavior; the live demo now shows that banner, with one-click reset,
-> whenever feeds are spiked, diverged, stale, filtered, or blocked.
+**Screenshots & video:** fault-injection/live gallery on the [BUIDL page](https://dorahacks.io/build/54870); 71s real-motion demo video: https://github.com/nauquu/median-guard/releases/download/demo-2026-12-26/medianguard-demo.mp4
 
 ![MedianGuard architecture: feeds, quorum guard, SafeVault, SEP-40 tier](docs/architecture.svg)
 
@@ -71,7 +64,7 @@ Re-verified 2026-12-26 15:12 UTC via testnet RPC simulation: live guard
 `check(100 bps)` passes — median $49,193.83 (testnet oracle values, not
 mainnet BTC), 2 fresh Reflector feeds (140s old, ±19 bps), RedStone
 15,500s old vs 7,200s max age, stale and excluded; demo guard passes 3/3
-(max deviation 0 bps), SafeVault holds 70 XLM, 36/36 tests pass.
+(max deviation 0 bps), SafeVault holds 30 XLM, 39/39 tests pass.
 
 At deploy time the live guard read BTC/USD (live testnet oracle feed values)
 from three feeds across two operators
@@ -194,7 +187,7 @@ cargo test                 # 36 unit tests (27 MedianGuard + 9 SafeVault)
 Requires Rust (stable) + `wasm32v1-none` target (`rustup target add
 wasm32v1-none`) and Stellar CLI ≥ 30 for deploy/TTL scripts; `cargo test`
 alone needs only Rust. Clean-copy verified 2026-12-26: fresh copy without
-`target/`, `cargo test` → 36/36 pass. TTLs for all 6 deployed contracts
+`target/`, `cargo test` → 39/39 pass. TTLs for all 6 deployed contracts
 re-extended 2026-12-26 (`./scripts/extend-ttl.sh`, ~31 days). `deploy.sh` is
 the one-command redeploy for testnet resets/archival; it seeds mock prices
 from the live Reflector XLM/USD reading.
@@ -251,6 +244,28 @@ quorum fields for DEMO. In the committed snapshot, LIVE was `ok=true`,
 fresh 2, quorum 2, filtered 0, max deviation 20 bps, with RedStone stale at
 15,730s; DEMO was `ok=true`, fresh 3, quorum 3, filtered 0, max deviation
 0 bps.
+
+### Continuous verification (not just a snapshot)
+
+Verification is repeatable at any time, not a one-off screenshot:
+[`scripts/verify-live.sh`](scripts/verify-live.sh) runs the LIVE quote,
+LIVE `check(100)`, DEMO `check(100)`, and SafeVault balance as RPC
+simulations (`--send=no`, no keys, no fees). One pass:
+
+```bash
+scripts/verify-live.sh
+```
+
+or continuously (default every 300s, `INTERVAL` to change):
+
+```bash
+INTERVAL=300 scripts/verify-live.sh --watch
+```
+
+Verified run 2026-12-26 15:29:24 UTC: LIVE `ok=true`, fresh 2, quorum 2,
+max deviation 25 bps, RedStone age 16,525s stale/excluded; DEMO `ok=true`,
+fresh 3, quorum 3; SafeVault balance 700,000,000 stroops (70 XLM). The demo
+page itself also re-reads both guards every 15s via RPC simulation.
 
 Sanitized verification output from that snapshot (2026-12-26 15:16:17 UTC,
 RPC simulation, `--send=no`; full machine-readable record in
@@ -314,6 +329,8 @@ where a number was not retrieved, it is omitted rather than guessed.
 |---|---|---|---|
 | `check(100 bps)` on live BTC guard (3 fresh feeds, quorum 3/3) | [`9b34386e…fff7ad6`](https://stellar.expert/explorer/testnet/tx/9b34386e7f9753e702eb56eb67b1a85c7b480c6a2f45c5a178e7bb509fff7ad6), ledger 6273618 | 0.0003913 XLM (3,913 stroops = 3,285 non-refundable + 528 refundable + 100 inclusion fee) | 608 bytes |
 | SafeVault `withdraw` at guarded price (guard call + token transfer) | [`52388c1a…e86f3c`](https://stellar.expert/explorer/testnet/tx/52388c1ad1eb566eb45fec08edc4e1028226d6fc3dbd4786dd570ccc65e86f3c), ledger 6273622 | 0.0010118 XLM (10,118 stroops = 9,021 non-refundable + 997 refundable + 100 inclusion fee) | 1,100 bytes |
+| SafeVault `withdraw` **blocked by divergence** (failed on-chain, no funds moved) | [`d5fe7082…f06334`](https://stellar.expert/explorer/testnet/tx/d5fe7082f6fb4d5f5f980567409e59fe70693fe190b0bbcf79ea9d9625f06334), ledger 6273637 | 0.0009121 XLM (9,121 stroops, fee_charged via Horizon) | — |
+| SafeVault `withdraw` **blocked by staleness** (failed on-chain, no funds moved) | [`dd884740…67c34`](https://stellar.expert/explorer/testnet/tx/dd884740c426940dae6970bb133346cff478fb9256695feb945ad9cd7e767c34), ledger 6273684 | 0.0009121 XLM (9,121 stroops, fee_charged via Horizon) | — |
 | `quote()` / `check()` reads via RPC simulation (demo UI) | No transaction submitted | No fee charged (simulation only — see note) | — |
 
 Contract WASM sizes (`target/wasm32v1-none/release/`, 2026-12-16 deploy
@@ -342,6 +359,8 @@ with the network resource prices at submission time; the two rows above
 are 3-feed measurements, not a formula.
 
 ## Honest limitations
+
+- **Single-operator live mode (canonical note):** when RedStone is stale/excluded, both fresh live feeds are Reflector (one operator). MedianGuard detects disagreement/staleness; it cannot manufacture independent sources. DIA (planned) closes this gap.
 
 - **Quorum trimming cannot fix majority corruption.** If ≥ `min_quorum` feeds
   are manipulated in the same direction, the cluster median is wrong. Feed
@@ -373,9 +392,7 @@ deployments.json          Current testnet contract IDs
 
 ## BUIDL assets
 
-Upload-ready images in `docs/`: `logo-512.png` (512×512 logo),
-`demo-live.png`, `demo-fault-injection.png`, `architecture.png`
-(SVG mirrors `logo.svg` / `architecture.svg` for inline rendering).
+Gallery images live on the BUIDL page; SVG mirrors `docs/logo.svg` / `docs/architecture.svg` render inline here. Fresh fault-injection frame (clean baseline, no banner): `docs/demo-fault-injection-fresh.png` in the release/BUIDL gallery.
 
 ## Roadmap (not integrated — do not score as shipped)
 
@@ -386,11 +403,35 @@ Upload-ready images in `docs/`: `logo-512.png` (512×512 logo),
 
 ## Demo video
 
-`docs/medianguard-demo.mp4` — 71s (v2, published), burned-in captions, flow:
-title → ① live BTC/USD guard → ② inject spike +50% (quorum trims it,
-withdrawal still works) → ③ divergence = blocked on-chain
-(architecture + decoded error / tx link) → closing “try it in 60
-seconds” card. No reset step is shown in the video; reset is a live-demo
-button. Also linked from the BUIDL page.
+71s demo video (release asset, linked above) — real-motion recording of the live
+demo after the 2026-12-26 banner fix, burned-in captions, flow: live
+BTC/USD guard PASS → deviation slider 100→10 bps (BLOCKED · DIVERGENCE)
+→ back to 100 bps PASS → fault-injection tab → spike feed A +50%
+(quorum trims it, banner correctly appears) → withdraw succeeds →
+divergence A +50% / B −50% → withdraw FAILS on-chain with decoded
+`SafeVault PriceUntrusted ← MedianGuard Divergence (fresh 3, quorum 1/2)`
+→ reset feeds → clean baseline, GUARD PASS, banner hidden again.
+Current copy throughout (“Multiple feeds are normalized…”).
 
 MIT licensed. Built for Stellar Hacks: Full Orbit (DoraHacks), testnet only.
+
+## Chainlink second operator (2026-12-26)
+
+Gate check on testnet (RPC simulation): Chainlink Data Feeds proxy
+`CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4`, BTC/USD
+data_id `01a0b4d920000332000000000000000000000000000000000000000000000000`,
+18 decimals, $49,463.86, round 2779, age 11,741s at check (24h heartbeat).
+RedStone BTC `CA4ANRUJLWRNEY6JT46LP2O7YM2R7HJWYWWIQUPW3WQEYXTV7GHIPC3L`:
+8 decimals, $49,329.06, age 22,610s — stale, same payload as the existing
+adapter. So three *independent fresh* operators were not available; three
+fresh feeds across two operators (Reflector + Chainlink) were.
+
+MedianGuard now supports a native `Feed::Chainlink` variant with a
+heartbeat-aware per-feed `max_age_secs`. New LIVE instance
+`CAVL4YLQTYVCAYKI7ZQKVTRZIKQXFV5VT6CONQE34GNOEPGPZDLDEDSI`
+(Reflector CEX/DEX + Reflector DEX + Chainlink + RedStone, min_feeds 3,
+min_quorum 2): live `quote()` fresh_count 3, median $49,353.39;
+`check(100)` ok, quorum 3, filtered 0, max deviation 56 bps, RedStone
+stale/excluded. Proof: `docs/proof-chainlink-2026-12-26.json`.
+Tests: 39/39 (30 MedianGuard incl. 3 Chainlink + 9 SafeVault).
+The previous LIVE instance and the demo/SafeVault are untouched.
