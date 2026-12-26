@@ -75,7 +75,7 @@
   </header>
 
   <div class="tabs">
-    <button class="tab active" id="tab-live">Live Testnet · BTC/USD</button>
+    <button class="tab active" id="tab-live">Live Testnet</button>
     <button class="tab" id="tab-demo">Fault-Injection Demo · XLM/USD + SafeVault</button>
   </div>
 
@@ -83,7 +83,8 @@
   <section id="mode-live">
     <div class="hero">
       <div>
-        <div class="label">Guarded median · BTC/USD</div>
+        <div class="row" style="margin:0 0 10px"><button class="act primary" id="asset-btc">BTC/USD</button><button class="act" id="asset-eth">ETH/USD</button></div>
+        <div class="label" id="live-label">Guarded median · BTC/USD</div>
         <div class="median" id="live-median">…</div>
         <div class="meta" id="live-sub">reading feeds…</div>
       </div>
@@ -178,7 +179,11 @@ const demoKey = Sdk.Keypair.fromSecret(CFG.demoSecret);
 const EXPLORER = "https://stellar.expert/explorer/testnet";
 const $ = id => document.getElementById(id);
 
-const LIVE_LABELS = ["Reflector CEX/DEX", "Reflector DEX", "Chainlink Data Feeds", "RedStone adapter"];
+const LIVE_ASSETS = {
+  BTC: { guard: CFG.guardLive, labels: ["Reflector CEX/DEX", "Reflector DEX", "Chainlink Data Feeds", "RedStone adapter"] },
+  ETH: { guard: CFG.guardLiveEth, labels: ["Reflector CEX/DEX", "Chainlink Data Feeds", "RedStone adapter"] },
+};
+let liveAsset = "BTC";
 const DEMO_LABELS = ["Mock oracle A", "Mock oracle B", "Mock oracle C"];
 let liveThreshold = 100;
 let cachedWithdraw = null; // {sorobanData, auth} from a healthy withdraw simulation
@@ -240,8 +245,9 @@ function feedCard(label, addr, feed, dp, note = "", medianRaw = null) {
 
 async function refreshLive() {
   try {
-    const { value: q } = await simulate(CFG.guardLive, "quote");
-    const { value: report } = await simulate(CFG.guardLive, "check",
+    const liveCfg = LIVE_ASSETS[liveAsset];
+    const { value: q } = await simulate(liveCfg.guard, "quote");
+    const { value: report } = await simulate(liveCfg.guard, "check",
       [Sdk.nativeToScVal(liveThreshold, { type: "u32" })]);
     $("live-median").textContent = fmtPrice(report.ok ? report.median : q.median, 2);
     $("live-sub").textContent =
@@ -253,10 +259,10 @@ async function refreshLive() {
     st.textContent = report.ok ? "✓ GUARD PASS" : "✗ BLOCKED · " + ["", "DIVERGENCE", "STALE", "NOT ENOUGH FEEDS"][report.reason];
     st.className = "pill " + (report.ok ? "ok" : "bad");
     $("live-feeds").innerHTML = q.feeds.map((f, i) =>
-      feedCard(LIVE_LABELS[i] || "Feed " + i, "", f, 2,
-        i === 2
+      feedCard(liveCfg.labels[i] || "Feed " + i, "", f, 2,
+        liveCfg.labels[i] === "Chainlink Data Feeds"
           ? "push feed · 24h heartbeat, judged against its own max age"
-          : i === 3
+          : liveCfg.labels[i] === "RedStone adapter"
             ? (f.fresh
               ? "pull oracle · within 2h max age · written by RedStone relayer"
               : "pull oracle · stale payload excluded by design; guard needs 3 fresh feeds or it blocks")
@@ -475,6 +481,12 @@ $("btn-reset").onclick = e => busy(e.target, async () => {
   logTx("↩️ feeds reset to a common fresh price");
 });
 
+function setLiveAsset(a){ liveAsset=a; $("live-label").textContent="Guarded median · "+a+"/USD";
+  $("asset-btc").className="act"+(a==="BTC"?" primary":""); $("asset-eth").className="act"+(a==="ETH"?" primary":"");
+  const link=$("live-contract-link"); link.href=`${EXPLORER}/contract/${LIVE_ASSETS[a].guard}`; link.textContent=shortAddr(LIVE_ASSETS[a].guard);
+  refreshLive(); }
+$("asset-btc").onclick=()=>setLiveAsset("BTC");
+$("asset-eth").onclick=()=>setLiveAsset("ETH");
 $("live-threshold").oninput = e => {
   liveThreshold = Number(e.target.value);
   $("live-threshold-val").textContent = liveThreshold + " bps";

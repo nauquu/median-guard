@@ -1,0 +1,16 @@
+{
+  "generated_at_utc": "2026-12-26T17:46:25.567369+00:00",
+  "network": "testnet",
+  "lending_pool": "CBN22MPUODFVBDJZVCEIXMYDLGTY33T34WPD5CKFBBUF2WB2OOCFZM3N",
+  "guard_demo": "CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H",
+  "position": {
+    "collateral_stroops": "10000000000",
+    "debt_usd_7dp": "1000000000",
+    "liquidated": true
+  },
+  "blocked_liquidation_tx": "8af8855518d7f3e96efbb3276efeef807c4a9651bcf0af847ffc65f18c0053d6",
+  "blocked_reason": "feeds diverged A +50% B -50%, quorum 1, PriceUntrusted, tx FAILED on-chain",
+  "successful_liquidation_tx": "5af96aff663f18552fa7bd0fa49a31eebeb0e78e900952295d60eb376cd46595",
+  "tests": "48/48 (30 MedianGuard + 9 SafeVault + 6 Router + 3 LendingPool)",
+  "ttl_extended_ledgers": 535680
+}

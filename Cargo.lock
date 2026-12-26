@@ -1136,6 +1136,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "lending-pool"
+version = "0.1.0"
+dependencies = [
+ "median-guard",
+ "mock-oracle",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "libc"
 version = "0.2.191"
 source = "registry+https://github.com/rust-lang/crates.io-index"

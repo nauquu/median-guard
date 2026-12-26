@@ -5,6 +5,7 @@ members = [
     "contracts/mock-oracle",
     "contracts/safe-vault",
     "contracts/median-guard-router",
+    "contracts/lending-pool",
 ]
 
 [profile.release]

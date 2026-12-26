@@ -71,7 +71,7 @@ $49,379.28 (testnet oracle values, not mainnet BTC), 3 fresh feeds across
 quorum 3, max deviation 61 bps, RedStone 23,450s old, stale and excluded;
 ETH `check(100 bps)` ok, median $1,575.35, Reflector + Chainlink quorum 2,
 max deviation 10 bps, RedStone stale/excluded; demo guard passes 3/3
-(max deviation 0 bps), SafeVault holds 30 XLM, 45/45 tests pass.
+(max deviation 0 bps), SafeVault holds 30 XLM, 48/48 tests pass.
 
 At deploy time the live guard read BTC/USD (live testnet oracle feed values)
 from three feeds across two operators
@@ -185,7 +185,7 @@ drops below 100 XLM, so the demo cannot die from an empty gas tank.
 ## Build, test, deploy
 
 ```bash
-cargo test                 # 45 unit tests (30 MedianGuard + 9 SafeVault + 6 Router)
+cargo test                 # 48 unit tests (30 MedianGuard + 9 SafeVault + 6 Router + 3 LendingPool)
 ./scripts/deploy.sh        # build + deploy everything to testnet, write
                            # deployments.json + frontend/config.js, extend TTLs
 ./scripts/extend-ttl.sh    # re-extend contract TTLs (~31 days)
@@ -194,7 +194,7 @@ cargo test                 # 45 unit tests (30 MedianGuard + 9 SafeVault + 6 Rou
 Requires Rust (stable) + `wasm32v1-none` target (`rustup target add
 wasm32v1-none`) and Stellar CLI ≥ 30 for deploy/TTL scripts; `cargo test`
 alone needs only Rust. Clean-copy verified 2026-12-26: fresh copy without
-`target/`, `cargo test` → 45/45 pass. TTLs for all 6 deployed contracts
+`target/`, `cargo test` → 48/48 pass. TTLs for all 6 deployed contracts
 re-extended 2026-12-26 (`./scripts/extend-ttl.sh`, ~31 days). `deploy.sh` is
 the one-command redeploy for testnet resets/archival; it seeds mock prices
 from the live Reflector XLM/USD reading.
@@ -444,7 +444,7 @@ heartbeat-aware per-feed `max_age_secs`. New LIVE instance
 min_quorum 2): live `quote()` fresh_count 3, median $49,353.39;
 `check(100)` ok, quorum 3, filtered 0, max deviation 56 bps, RedStone
 stale/excluded. Proof: `docs/proof-snapshot-2026-12-27.json` (BTC guard section).
-Tests: 45/45 (30 MedianGuard incl. 3 Chainlink + 9 SafeVault + 6 Router).
+Tests: 48/48 (30 MedianGuard incl. 3 Chainlink + 9 SafeVault + 6 Router + 3 LendingPool).
 The previous LIVE instance and the demo/SafeVault are untouched.
 
 ## Multi-asset router (2026-12-26)
@@ -464,3 +464,7 @@ crashing -50% is trimmed and does not liquidate a healthy position; a
 consensus crash allows liquidation; three-way divergence blocks
 liquidation with a typed error. The consumer knows only the router
 address — no consumer code change to gain guarded pricing.
+
+## LendingPool live (2026-12-27)
+
+`LendingPool` (`CBN22MPUODFVBDJZVCEIXMYDLGTY33T34WPD5CKFBBUF2WB2OOCFZM3N`) is a live testnet liquidation consumer gated by the demo MedianGuard. With feeds diverged (A +50%, B −50%, quorum 1) liquidation **failed on-chain** ([tx 8af88555…](https://stellar.expert/explorer/testnet/tx/8af8855518d7f3e96efbb3276efeef807c4a9651bcf0af847ffc65f18c0053d6), PriceUntrusted, position untouched); after reset it liquidated at the guarded price ([tx 5af96aff…](https://stellar.expert/explorer/testnet/tx/5af96aff663f18552fa7bd0fa49a31eebeb0e78e900952295d60eb376cd46595)). Proof: `docs/proof-lending-pool-2026-12-27.json`. Frontend Live tab toggles BTC/USD ↔ ETH/USD.
