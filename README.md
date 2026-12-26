@@ -57,7 +57,7 @@ Sample transactions (2026-12-16):
 
 Re-verified 2026-12-26: live guard `check(100 bps)` still passes (2 fresh
 Reflector feeds, max deviation 27 bps, RedStone stale and excluded), demo
-guard passes 3/3 after mock refresh, SafeVault holds 80 XLM, 22/22 tests pass.
+guard passes 3/3 after mock refresh, SafeVault holds 80 XLM, 36/36 tests pass.
 
 At deploy time the live guard read BTC/USD (live testnet oracle feed values)
 from three independent sources —
@@ -170,7 +170,7 @@ drops below 100 XLM, so the demo cannot die from an empty gas tank.
 ## Build, test, deploy
 
 ```bash
-cargo test                 # 22 unit tests (16 MedianGuard + 6 SafeVault)
+cargo test                 # 36 unit tests (27 MedianGuard + 9 SafeVault)
 ./scripts/deploy.sh        # build + deploy everything to testnet, write
                            # deployments.json + frontend/config.js, extend TTLs
 ./scripts/extend-ttl.sh    # re-extend contract TTLs (~31 days)
@@ -178,8 +178,8 @@ cargo test                 # 22 unit tests (16 MedianGuard + 6 SafeVault)
 
 Requires Rust (stable) + `wasm32v1-none` target (`rustup target add
 wasm32v1-none`) and Stellar CLI ≥ 30 for deploy/TTL scripts; `cargo test`
-alone needs only Rust. Clean-clone verified 2026-12-26: fresh copy without
-`target/`, `cargo test` → 22/22 pass. TTLs for all 6 deployed contracts
+alone needs only Rust. Clean-copy verified 2026-12-26: fresh copy without
+`target/`, `cargo test` → 36/36 pass. TTLs for all 6 deployed contracts
 re-extended 2026-12-26 (`./scripts/extend-ttl.sh`, ~31 days). `deploy.sh` is
 the one-command redeploy for testnet resets/archival; it seeds mock prices
 from the live Reflector XLM/USD reading.
@@ -199,6 +199,50 @@ from the live Reflector XLM/USD reading.
 | SEP-40 `lastprice` wrong asset / all stale | `None` |
 | Vault withdrawal under divergence / staleness | Fails `PriceUntrusted`, funds unmoved |
 | Non-admin reconfiguration | Auth failure |
+| Median properties (512 seeded random sets) | Permutation-invariant, bounded by extremes, monotone in each feed; translation/scaling exact |
+| Guard iff agreeing quorum (256 seeded random scenarios) | `check()` ok/reason/quorum/filtered/median/max-deviation match an independent recomputation of the clustering rule |
+| Deviation exactly at budget / 1 bp under / 1 dollar over | Passes at exactly 100 bps, `Divergence` at 99 bps budget or +101 bps spread (quorum = all feeds) |
+| Age exactly `max_age_secs` / +1s; future +60s / +61s; `max_age_secs = 0` | Boundary readings fresh, one second past excluded |
+| `min_quorum` > configured feeds | Guard fails closed (`Divergence`) at any budget; median / SEP-40 tier unaffected |
+| Overflow-adjacent prices (`i128::MAX`, 7dp upscale overflow) | Normalization saturates, even-count median does not overflow, no panic |
+| Extreme decimals (18dp truncation, 100dp → 0) / tiny raw prices (1/2/3) | Downscale exact or excluded as no-data; bps math exact at 5,000 bps boundary |
+| Two exactly tied agreeing clusters | Deterministic: lower feed index wins; quote median order-invariant |
+| Invalid params (zero `min_feeds`/`min_quorum`, 17 feeds) | `InvalidConfig`, config untouched; exactly 16 feeds accepted |
+| Vault zero/negative amounts, exact-full-balance withdrawal | `InvalidAmount` / succeeds, then empty |
+| Deposit while price untrusted | Deposit allowed, withdrawal blocked; `collateral_value_usd` still reports the median-tier value (not guard-vouched) |
+
+Randomized tests use a fixed-seed xorshift generator in the test file, so
+every run exercises identical inputs — deterministic in CI, no extra
+dependencies.
+
+## Cost profile (measured, testnet)
+
+Real numbers only — fees read from stellar.expert on 2026-12-26 for the
+sample transactions linked above (both submitted 2026-12-16), sizes from
+the release artifacts of that deploy build. Nothing here is estimated;
+where a number was not retrieved, it is omitted rather than guessed.
+
+| Operation | Evidence | Fee charged | Tx size |
+|---|---|---|---|
+| `check(100 bps)` on live BTC guard (3 fresh feeds, quorum 3/3) | [`9b34386e…fff7ad6`](https://stellar.expert/explorer/testnet/tx/9b34386e7f9753e702eb56eb67b1a85c7b480c6a2f45c5a178e7bb509fff7ad6), ledger 6273618 | 0.0003913 XLM (3,913 stroops = 3,285 non-refundable + 528 refundable + 100 min op fee) | 608 bytes |
+| SafeVault `withdraw` at guarded price (guard call + token transfer) | [`52388c1a…e86f3c`](https://stellar.expert/explorer/testnet/tx/52388c1ad1eb566eb45fec08edc4e1028226d6fc3dbd4786dd570ccc65e86f3c), ledger 6273622 | 0.0010118 XLM (10,118 stroops = 9,021 non-refundable + 997 refundable + 100 min op fee) | 1,100 bytes |
+| `quote()` / `check()` reads via RPC simulation (demo UI) | No transaction submitted | No fee (simulation only) | — |
+
+Contract WASM sizes (`target/wasm32v1-none/release/`, 2026-12-16 deploy
+build; contract logic unchanged since — later changes are tests/docs only):
+
+| Contract | WASM size |
+|---|---|
+| MedianGuard | 21,112 bytes |
+| SafeVault | 7,192 bytes |
+| MockOracle (demo only) | 4,333 bytes |
+
+Notes: the blocked-withdrawal sample transactions above also paid fees
+(failed Soroban invocations still consume resources), but their fee
+breakdowns were not retrieved in this check, so no number is quoted for
+them. Fees scale with feed count (each feed is a cross-contract call) and
+with the network resource prices at submission time; the two rows above
+are 3-feed measurements, not a formula.
 
 ## Honest limitations
 

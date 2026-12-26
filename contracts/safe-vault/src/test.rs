@@ -149,3 +149,75 @@ fn cannot_withdraw_more_than_balance() {
         Err(Ok(Error::InsufficientBalance))
     );
 }
+
+#[test]
+fn zero_and_negative_amounts_rejected() {
+    let f = setup();
+    assert_eq!(
+        f.vault.try_deposit(&f.user, &0),
+        Err(Ok(Error::InvalidAmount))
+    );
+    assert_eq!(
+        f.vault.try_deposit(&f.user, &(-5 * XLM)),
+        Err(Ok(Error::InvalidAmount))
+    );
+    f.vault.deposit(&f.user, &(10 * XLM));
+    assert_eq!(
+        f.vault.try_withdraw(&f.user, &0),
+        Err(Ok(Error::InvalidAmount))
+    );
+    assert_eq!(
+        f.vault.try_withdraw(&f.user, &(-1 * XLM)),
+        Err(Ok(Error::InvalidAmount))
+    );
+    // Nothing moved in either direction.
+    assert_eq!(f.vault.balance_of(&f.user), 10 * XLM);
+    assert_eq!(
+        token::TokenClient::new(&f.env, &f.token_addr).balance(&f.user),
+        990 * XLM
+    );
+}
+
+#[test]
+fn withdraw_exact_full_balance_then_empty() {
+    let f = setup();
+    f.vault.deposit(&f.user, &(25 * XLM));
+    // Withdrawing the exact balance is allowed (boundary, not overdraw).
+    let price = f.vault.withdraw(&f.user, &(25 * XLM));
+    assert_eq!(price, XLM_PRICE);
+    assert_eq!(f.vault.balance_of(&f.user), 0);
+    assert_eq!(f.vault.collateral_value_usd(&f.user), 0);
+    assert_eq!(
+        f.vault.try_withdraw(&f.user, &(1 * XLM)),
+        Err(Ok(Error::InsufficientBalance))
+    );
+}
+
+#[test]
+fn deposit_allowed_while_price_untrusted_collateral_uses_median_tier() {
+    let f = setup();
+    // Break two feeds in opposite directions before any deposit: no
+    // agreeing quorum remains, so withdrawals must block.
+    f.mocks
+        .get(0)
+        .unwrap()
+        .set_price(&(XLM_PRICE * 150 / 100), &(NOW - 5));
+    f.mocks
+        .get(1)
+        .unwrap()
+        .set_price(&(XLM_PRICE * 50 / 100), &(NOW - 5));
+
+    // Deposits are never price-gated: adding collateral is always safe.
+    f.vault.deposit(&f.user, &(100 * XLM));
+    assert_eq!(f.vault.balance_of(&f.user), 100 * XLM);
+    assert_eq!(
+        f.vault.try_withdraw(&f.user, &(10 * XLM)),
+        Err(Ok(Error::PriceUntrusted))
+    );
+    // collateral_value_usd deliberately uses the median tier (freshness +
+    // min_feeds only, no deviation budget): the median of
+    // 1.5P / 0.5P / P is P, so the valuation still reports $11.75 even
+    // while the guard tier blocks withdrawals. Consumers must not treat
+    // this number as guard-vouched.
+    assert_eq!(f.vault.collateral_value_usd(&f.user), 117_500_000);
+}
