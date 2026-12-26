@@ -39,7 +39,9 @@ No wallet needed; every action is a real Stellar testnet transaction.
 
 | Contract | ID |
 |---|---|
-| MedianGuard LIVE (BTC/USD) | [`CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG`](https://stellar.expert/explorer/testnet/contract/CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG) |
+| MedianGuardRouter (SEP-40, BTC+ETH) | [`CBMRP7QTUA327B3VXXILS2JWSLJLDDHCWI2BRJV5EMDHBH2DTHIZ3D6I`](https://stellar.expert/explorer/testnet/contract/CBMRP7QTUA327B3VXXILS2JWSLJLDDHCWI2BRJV5EMDHBH2DTHIZ3D6I) |
+| MedianGuard LIVE (BTC/USD) | [`CAVL4YLQTYVCAYKI7ZQKVTRZIKQXFV5VT6CONQE34GNOEPGPZDLDEDSI`](https://stellar.expert/explorer/testnet/contract/CAVL4YLQTYVCAYKI7ZQKVTRZIKQXFV5VT6CONQE34GNOEPGPZDLDEDSI) |
+| MedianGuard LIVE (ETH/USD) | [`CBPBGONNA5ARJF5REJU3UW2VTSCJACJPLU5WJSKDVBPKFPYC6ISU64QH`](https://stellar.expert/explorer/testnet/contract/CBPBGONNA5ARJF5REJU3UW2VTSCJACJPLU5WJSKDVBPKFPYC6ISU64QH) |
 | MedianGuard DEMO (XLM/USD, mock feeds) | [`CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H`](https://stellar.expert/explorer/testnet/contract/CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H) |
 | SafeVault (native XLM) | [`CA2TWFX7UUOB454MDNPKLCSTSGZ7ZJDAK3YQCZSR4LNU3RHFBYZOY4ZJ`](https://stellar.expert/explorer/testnet/contract/CA2TWFX7UUOB454MDNPKLCSTSGZ7ZJDAK3YQCZSR4LNU3RHFBYZOY4ZJ) |
 | Mock oracle A | [`CDZMQTVAGCMJHUONQJ3LM3KPHRDD7RJYQLNHT4MPMZSMANFC7J32JT2F`](https://stellar.expert/explorer/testnet/contract/CDZMQTVAGCMJHUONQJ3LM3KPHRDD7RJYQLNHT4MPMZSMANFC7J32JT2F) |
@@ -47,6 +49,7 @@ No wallet needed; every action is a real Stellar testnet transaction.
 | Mock oracle C | [`CBOEPATBVSARPOAUPJSIL772PBFR3J3DAKLXTUGHFUSMDFHL4XZ66OT2`](https://stellar.expert/explorer/testnet/contract/CBOEPATBVSARPOAUPJSIL772PBFR3J3DAKLXTUGHFUSMDFHL4XZ66OT2) |
 | Reflector CEX/DEX feed (upstream) | [`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
 | Reflector DEX feed (upstream) | [`CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP`](https://stellar.expert/explorer/testnet/contract/CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP) |
+| Chainlink Data Feeds proxy (upstream) | [`CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4`](https://stellar.expert/explorer/testnet/contract/CBUF6IADAWPWIDWRTHJNINKXHG2UTIQ6TU2F2HRAXWAI7OT3KJPKK6O4) |
 | RedStone adapter (upstream) | [`CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3`](https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3) |
 
 Sample transactions (2026-12-16):
@@ -60,10 +63,14 @@ Sample transactions (2026-12-16):
 - ✅ **Vault withdrawal at guarded price** ($0.117434):
   [`52388c1a…e86f3c`](https://stellar.expert/explorer/testnet/tx/52388c1ad1eb566eb45fec08edc4e1028226d6fc3dbd4786dd570ccc65e86f3c)
 
-Re-verified 2026-12-26 15:12 UTC via testnet RPC simulation: live guard
-`check(100 bps)` passes — median $49,193.83 (testnet oracle values, not
-mainnet BTC), 2 fresh Reflector feeds (140s old, ±19 bps), RedStone
-15,500s old vs 7,200s max age, stale and excluded; demo guard passes 3/3
+Re-verified 2026-12-27 00:25 Asia/Saigon (2026-12-26 17:25 UTC) via
+testnet RPC simulation — proof: `docs/proof-snapshot-2026-12-27.json`.
+Router `assets()` → BTC, ETH; BTC `check(100 bps)` ok, median
+$49,379.28 (testnet oracle values, not mainnet BTC), 3 fresh feeds across
+2 operators (Reflector x2 290s old + Chainlink heartbeat-fresh 12,576s),
+quorum 3, max deviation 61 bps, RedStone 23,450s old, stale and excluded;
+ETH `check(100 bps)` ok, median $1,575.35, Reflector + Chainlink quorum 2,
+max deviation 10 bps, RedStone stale/excluded; demo guard passes 3/3
 (max deviation 0 bps), SafeVault holds 30 XLM, 45/45 tests pass.
 
 At deploy time the live guard read BTC/USD (live testnet oracle feed values)
@@ -178,7 +185,7 @@ drops below 100 XLM, so the demo cannot die from an empty gas tank.
 ## Build, test, deploy
 
 ```bash
-cargo test                 # 36 unit tests (27 MedianGuard + 9 SafeVault)
+cargo test                 # 45 unit tests (30 MedianGuard + 9 SafeVault + 6 Router)
 ./scripts/deploy.sh        # build + deploy everything to testnet, write
                            # deployments.json + frontend/config.js, extend TTLs
 ./scripts/extend-ttl.sh    # re-extend contract TTLs (~31 days)
@@ -195,8 +202,9 @@ from the live Reflector XLM/USD reading.
 ## Verification & Ops Notes
 
 A sanitized, machine-readable proof snapshot is committed at
-[`docs/proof-snapshot-2026-12-26.json`](docs/proof-snapshot-2026-12-26.json).
-It records the 2026-12-26 15:16:17 UTC RPC-simulation outputs, contract IDs,
+[`docs/proof-snapshot-2026-12-27.json`](docs/proof-snapshot-2026-12-27.json).
+It records the 2026-12-26 17:25 UTC RPC-simulation outputs (router BTC+ETH,
+per-feed ages), contract IDs,
 RedStone age, quorum counts, and SafeVault balance. It contains public IDs
 and simulation outputs only — no secret keys or admin credentials.
 
@@ -204,7 +212,8 @@ and simulation outputs only — no secret keys or admin credentials.
 
 | Instance | Feeds | `max_age_secs` | `min_feeds` / `min_quorum` | What judges may change |
 |---|---|---:|---:|---|
-| MedianGuard LIVE (BTC/USD) | Reflector CEX/DEX, Reflector DEX, RedStone adapter | 7,200 | 2 / 2 | Nothing in the UI; read-only live testnet feeds. RedStone may be stale and excluded, leaving the two Reflector feeds to agree or block. |
+| MedianGuard LIVE (BTC/USD) | Reflector CEX/DEX, Reflector DEX, Chainlink, RedStone adapter | 7,200 (Chainlink heartbeat-aware 86,400) | 3 / 2 | Nothing in the UI; read-only live testnet feeds. RedStone may be stale and excluded; 3 fresh feeds across 2 operators (Reflector x2 + Chainlink) must agree or block. |
+| MedianGuard LIVE (ETH/USD, via Router) | Reflector CEX/DEX, Chainlink, RedStone adapter | 7,200 (Chainlink 86,400) | 2 / 2 | Read-only; RedStone stale/excluded, Reflector + Chainlink quorum 2. |
 | MedianGuard DEMO (XLM/USD) | Three mock oracles | 3,600 | 2 / 2 | Mock prices/timestamps via fault-injection buttons, using the embedded throwaway testnet demo key. SafeVault withdrawals call the demo guard at 100 bps. |
 
 Do not transfer conclusions between the two without noting the feed source:
@@ -231,8 +240,8 @@ These are simulation-only (`--send=no`); they submit no transaction and need
 no secret key. The public demo account is used only as the simulation source.
 
 ```bash
-stellar contract invoke --network testnet --source-account GAVPEJVTU2Z5HEKMVKIQHA2FD43WJMFGKJFHJNVE7XX3MCVCZQTTMW2O --send=no --id CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG -- quote
-stellar contract invoke --network testnet --source-account GAVPEJVTU2Z5HEKMVKIQHA2FD43WJMFGKJFHJNVE7XX3MCVCZQTTMW2O --send=no --id CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG -- check --max_deviation_bps 100
+stellar contract invoke --network testnet --source-account GAVPEJVTU2Z5HEKMVKIQHA2FD43WJMFGKJFHJNVE7XX3MCVCZQTTMW2O --send=no --id CAVL4YLQTYVCAYKI7ZQKVTRZIKQXFV5VT6CONQE34GNOEPGPZDLDEDSI -- quote
+stellar contract invoke --network testnet --source-account GAVPEJVTU2Z5HEKMVKIQHA2FD43WJMFGKJFHJNVE7XX3MCVCZQTTMW2O --send=no --id CAVL4YLQTYVCAYKI7ZQKVTRZIKQXFV5VT6CONQE34GNOEPGPZDLDEDSI -- check --max_deviation_bps 100
 stellar contract invoke --network testnet --source-account GAVPEJVTU2Z5HEKMVKIQHA2FD43WJMFGKJFHJNVE7XX3MCVCZQTTMW2O --send=no --id CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H -- check --max_deviation_bps 100
 ```
 
@@ -240,10 +249,10 @@ Expected shape, with prices/ages varying by ledger: command 1 shows each LIVE
 feed's `age_secs` and `fresh` flag (including RedStone); command 2 returns
 `ok`, `fresh_count`, `quorum_count`, `filtered_count`, and
 `max_deviation_bps` for LIVE at a 100 bps budget; command 3 returns the same
-quorum fields for DEMO. In the committed snapshot, LIVE was `ok=true`,
-fresh 2, quorum 2, filtered 0, max deviation 20 bps, with RedStone stale at
-15,730s; DEMO was `ok=true`, fresh 3, quorum 3, filtered 0, max deviation
-0 bps.
+quorum fields for DEMO. In the committed 2026-12-27 snapshot, LIVE was
+`ok=true`, fresh 3, quorum 3, filtered 0, max deviation 61 bps, with
+RedStone stale at 23,450s; DEMO was `ok=true`, fresh 3, quorum 3,
+filtered 0, max deviation 0 bps.
 
 ### Continuous verification (not just a snapshot)
 
@@ -262,26 +271,28 @@ or continuously (default every 300s, `INTERVAL` to change):
 INTERVAL=300 scripts/verify-live.sh --watch
 ```
 
-Verified run 2026-12-26 15:29:24 UTC: LIVE `ok=true`, fresh 2, quorum 2,
-max deviation 25 bps, RedStone age 16,525s stale/excluded; DEMO `ok=true`,
-fresh 3, quorum 3; SafeVault balance 700,000,000 stroops (70 XLM). The demo
+Verified run 2026-12-26 17:24:49 UTC: LIVE `ok=true`, fresh 3, quorum 3,
+max deviation 61 bps, RedStone age 23,450s stale/excluded; DEMO `ok=true`,
+fresh 3, quorum 3; SafeVault balance 300,000,000 stroops (30 XLM). The demo
 page itself also re-reads both guards every 15s via RPC simulation.
 
-Sanitized verification output from that snapshot (2026-12-26 15:16:17 UTC,
+Sanitized verification output from that snapshot (2026-12-26 17:25 UTC,
 RPC simulation, `--send=no`; full machine-readable record in
-[`docs/proof-snapshot-2026-12-26.json`](docs/proof-snapshot-2026-12-26.json)):
+[`docs/proof-snapshot-2026-12-27.json`](docs/proof-snapshot-2026-12-27.json)):
 
 | Feed / result | Price (testnet USD) | Age | Deviation vs median | Fresh? |
 |---|---:|---:|---:|---|
-| Reflector CEX/DEX | $49,304.70861192234045 | 70s | +20 bps | ✅ yes |
-| Reflector DEX | $49,106.66239397112796 | 70s | −20 bps | ✅ yes |
-| RedStone adapter | $49,329.05758897000000 | 15,730s (> 7,200s max age) | 0 bps (excluded) | ⛔ stale — rejected |
-| **Guard `check(100 bps)`** | **median $49,205.68550294673420** | — | **max deviation 20 bps** | **PASS — `ok=true`, fresh 2, quorum 2, filtered 0** |
+| Reflector CEX/DEX | $49,379.27504585402363 | 290s | 0 bps | ✅ yes |
+| Reflector DEX | $49,073.26331722017540 | 290s | −61 bps | ✅ yes |
+| Chainlink | $49,463.85906034669000 | 12,576s (≤ 86,400s heartbeat bound) | +17 bps | ✅ yes |
+| RedStone adapter | $49,329.05758897000000 | 23,450s (> 7,200s max age) | 0 bps (excluded) | ⛔ stale — rejected |
+| **Guard `check(100 bps)`** | **median $49,379.27504585402363** | — | **max deviation 61 bps** | **PASS — `ok=true`, fresh 3, quorum 3, filtered 0** |
+| **Router ETH `check(100 bps)`** | **median $1,575.35120568748294** | — | **max deviation 10 bps** | **PASS — `ok=true`, fresh 2, quorum 2, filtered 0** |
 
 This is the stale-rejection proof in one table: RedStone was excluded for
-age, not price, and the guard still passed on the two fresh Reflector feeds
-because `min_feeds = min_quorum = 2`. No secret keys or admin credentials
-are included in the snapshot.
+age, not price, and the BTC guard still passed on 3 fresh feeds across
+2 operators (Reflector x2 + Chainlink, `min_feeds=3`, `min_quorum=2`).
+No secret keys or admin credentials are included in the snapshot.
 
 ## Edge cases covered by tests
 
@@ -432,7 +443,7 @@ heartbeat-aware per-feed `max_age_secs`. New LIVE instance
 (Reflector CEX/DEX + Reflector DEX + Chainlink + RedStone, min_feeds 3,
 min_quorum 2): live `quote()` fresh_count 3, median $49,353.39;
 `check(100)` ok, quorum 3, filtered 0, max deviation 56 bps, RedStone
-stale/excluded. Proof: `docs/proof-chainlink-2026-12-26.json`.
+stale/excluded. Proof: `docs/proof-snapshot-2026-12-27.json` (BTC guard section).
 Tests: 45/45 (30 MedianGuard incl. 3 Chainlink + 9 SafeVault + 6 Router).
 The previous LIVE instance and the demo/SafeVault are untouched.
 
@@ -446,7 +457,7 @@ to its own MedianGuard instance — BTC `CAVL4YLQTYVCAYKI7ZQKVTRZIKQXFV5VT6CONQE
 (3 fresh feeds / 2 operators) and ETH `CBPBGONNA5ARJF5REJU3UW2VTSCJACJPLU5WJSKDVBPKFPYC6ISU64QH` (Reflector fresh +
 Chainlink heartbeat-fresh, RedStone stale/excluded, quorum 2). Verified
 live 2026-12-26: both `check(100)` ok=true (BTC quorum 3, max dev 62 bps;
-ETH quorum 2, max dev 11 bps). Proof: `docs/proof-router-2026-12-26.json`.
+ETH quorum 2, max dev 11 bps). Proof: `docs/proof-snapshot-2026-12-27.json` (router section).
 
 Lending/liquidation integration tests (router crate): a single feed
 crashing -50% is trimmed and does not liquidate a healthy position; a
