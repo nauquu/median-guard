@@ -55,9 +55,11 @@ Sample transactions (2026-12-16):
 - ✅ **Vault withdrawal at guarded price** ($0.117434):
   [`52388c1a…e86f3c`](https://stellar.expert/explorer/testnet/tx/52388c1ad1eb566eb45fec08edc4e1028226d6fc3dbd4786dd570ccc65e86f3c)
 
-Re-verified 2026-12-26: live guard `check(100 bps)` still passes (2 fresh
-Reflector feeds, max deviation 27 bps, RedStone stale and excluded), demo
-guard passes 3/3 after mock refresh, SafeVault holds 80 XLM, 36/36 tests pass.
+Re-verified 2026-12-26 15:12 UTC via testnet RPC simulation: live guard
+`check(100 bps)` passes — median $49,193.83 (testnet oracle values, not
+mainnet BTC), 2 fresh Reflector feeds (140s old, ±19 bps), RedStone
+15,500s old vs 7,200s max age, stale and excluded; demo guard passes 3/3
+(max deviation 0 bps), SafeVault holds 70 XLM, 36/36 tests pass.
 
 At deploy time the live guard read BTC/USD (live testnet oracle feed values)
 from three independent sources —
@@ -226,7 +228,7 @@ where a number was not retrieved, it is omitted rather than guessed.
 |---|---|---|---|
 | `check(100 bps)` on live BTC guard (3 fresh feeds, quorum 3/3) | [`9b34386e…fff7ad6`](https://stellar.expert/explorer/testnet/tx/9b34386e7f9753e702eb56eb67b1a85c7b480c6a2f45c5a178e7bb509fff7ad6), ledger 6273618 | 0.0003913 XLM (3,913 stroops = 3,285 non-refundable + 528 refundable + 100 min op fee) | 608 bytes |
 | SafeVault `withdraw` at guarded price (guard call + token transfer) | [`52388c1a…e86f3c`](https://stellar.expert/explorer/testnet/tx/52388c1ad1eb566eb45fec08edc4e1028226d6fc3dbd4786dd570ccc65e86f3c), ledger 6273622 | 0.0010118 XLM (10,118 stroops = 9,021 non-refundable + 997 refundable + 100 min op fee) | 1,100 bytes |
-| `quote()` / `check()` reads via RPC simulation (demo UI) | No transaction submitted | No fee (simulation only) | — |
+| `quote()` / `check()` reads via RPC simulation (demo UI) | No transaction submitted | No fee charged (simulation only — see note) | — |
 
 Contract WASM sizes (`target/wasm32v1-none/release/`, 2026-12-16 deploy
 build; contract logic unchanged since — later changes are tests/docs only):
@@ -236,6 +238,15 @@ build; contract logic unchanged since — later changes are tests/docs only):
 | MedianGuard | 21,112 bytes |
 | SafeVault | 7,192 bytes |
 | MockOracle (demo only) | 4,333 bytes |
+
+Simulation vs. actual fees: the demo UI reads via RPC `simulateTransaction`,
+which charges nothing; its `minResourceFee` is only an estimate of what a
+submitted transaction would need. The two fee rows above are the actual
+amounts charged on-chain for submitted transactions (non-refundable resource
+fee + refundable fee + 100-stroop inclusion fee), read from stellar.expert —
+they are not simulation estimates, and a fresh simulation today will quote a
+different number because feed ages, footprint, and network resource prices
+have moved since 2026-12-16.
 
 Notes: the blocked-withdrawal sample transactions above also paid fees
 (failed Soroban invocations still consume resources), but their fee
@@ -289,7 +300,7 @@ Upload-ready images in `docs/`: `logo-512.png` (512×512 logo),
 
 ## Demo video
 
-`docs/medianguard-demo.mp4` (75s, captioned walkthrough: live guard →
+`docs/medianguard-demo.mp4` (68s, captioned walkthrough: live guard →
 spike trimmed → divergence blocked on-chain → reset). Also linked from the
 BUIDL page.
 
