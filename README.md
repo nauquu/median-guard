@@ -64,7 +64,7 @@ Re-verified 2026-12-26 15:12 UTC via testnet RPC simulation: live guard
 `check(100 bps)` passes — median $49,193.83 (testnet oracle values, not
 mainnet BTC), 2 fresh Reflector feeds (140s old, ±19 bps), RedStone
 15,500s old vs 7,200s max age, stale and excluded; demo guard passes 3/3
-(max deviation 0 bps), SafeVault holds 30 XLM, 39/39 tests pass.
+(max deviation 0 bps), SafeVault holds 30 XLM, 45/45 tests pass.
 
 At deploy time the live guard read BTC/USD (live testnet oracle feed values)
 from three feeds across two operators
@@ -187,7 +187,7 @@ cargo test                 # 36 unit tests (27 MedianGuard + 9 SafeVault)
 Requires Rust (stable) + `wasm32v1-none` target (`rustup target add
 wasm32v1-none`) and Stellar CLI ≥ 30 for deploy/TTL scripts; `cargo test`
 alone needs only Rust. Clean-copy verified 2026-12-26: fresh copy without
-`target/`, `cargo test` → 39/39 pass. TTLs for all 6 deployed contracts
+`target/`, `cargo test` → 45/45 pass. TTLs for all 6 deployed contracts
 re-extended 2026-12-26 (`./scripts/extend-ttl.sh`, ~31 days). `deploy.sh` is
 the one-command redeploy for testnet resets/archival; it seeds mock prices
 from the live Reflector XLM/USD reading.
@@ -433,5 +433,23 @@ heartbeat-aware per-feed `max_age_secs`. New LIVE instance
 min_quorum 2): live `quote()` fresh_count 3, median $49,353.39;
 `check(100)` ok, quorum 3, filtered 0, max deviation 56 bps, RedStone
 stale/excluded. Proof: `docs/proof-chainlink-2026-12-26.json`.
-Tests: 39/39 (30 MedianGuard incl. 3 Chainlink + 9 SafeVault).
+Tests: 45/45 (30 MedianGuard incl. 3 Chainlink + 9 SafeVault + 6 Router).
 The previous LIVE instance and the demo/SafeVault are untouched.
+
+## Multi-asset router (2026-12-26)
+
+`MedianGuardRouter` (`CBMRP7QTUA327B3VXXILS2JWSLJLDDHCWI2BRJV5EMDHBH2DTHIZ3D6I`) is one SEP-40 contract ID for many
+assets: `assets()` → BTC, ETH; `lastprice(asset)`, `decimals()` 14,
+`base()` USD, `resolution()` 7200, plus `guard(asset, bps)` /
+`check(asset, bps)` circuit breaker keyed by asset. Each asset delegates
+to its own MedianGuard instance — BTC `CAVL4YLQTYVCAYKI7ZQKVTRZIKQXFV5VT6CONQE34GNOEPGPZDLDEDSI`
+(3 fresh feeds / 2 operators) and ETH `CBPBGONNA5ARJF5REJU3UW2VTSCJACJPLU5WJSKDVBPKFPYC6ISU64QH` (Reflector fresh +
+Chainlink heartbeat-fresh, RedStone stale/excluded, quorum 2). Verified
+live 2026-12-26: both `check(100)` ok=true (BTC quorum 3, max dev 62 bps;
+ETH quorum 2, max dev 11 bps). Proof: `docs/proof-router-2026-12-26.json`.
+
+Lending/liquidation integration tests (router crate): a single feed
+crashing -50% is trimmed and does not liquidate a healthy position; a
+consensus crash allows liquidation; three-way divergence blocks
+liquidation with a typed error. The consumer knows only the router
+address — no consumer code change to gain guarded pricing.

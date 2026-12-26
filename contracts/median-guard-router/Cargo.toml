@@ -1,0 +1,16 @@
+[package]
+name = "median-guard-router"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "MedianGuardRouter: one SEP-40 contract ID routing many assets to per-asset MedianGuard instances"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = "30"
+
+[dev-dependencies]
+soroban-sdk = { version = "30", features = ["testutils"] }
+median-guard = { path = "../median-guard" }

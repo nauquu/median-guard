@@ -1,0 +1,35 @@
+{
+  "verified_at_utc": "2026-12-26T17:16:30Z",
+  "router": "CBMRP7QTUA327B3VXXILS2JWSLJLDDHCWI2BRJV5EMDHBH2DTHIZ3D6I",
+  "eth_guard": "CBPBGONNA5ARJF5REJU3UW2VTSCJACJPLU5WJSKDVBPKFPYC6ISU64QH",
+  "btc_guard": "CAVL4YLQTYVCAYKI7ZQKVTRZIKQXFV5VT6CONQE34GNOEPGPZDLDEDSI",
+  "assets": [
+    "BTC",
+    "ETH"
+  ],
+  "decimals": 14,
+  "base": "USD",
+  "resolution": 7200,
+  "btc": {
+    "median_14dp": "4938345600281113387",
+    "check_100bps": {
+      "ok": true,
+      "fresh_count": 3,
+      "quorum_count": 3,
+      "filtered_count": 0,
+      "max_deviation_bps": 62
+    }
+  },
+  "eth": {
+    "median_14dp": "157557812897895703",
+    "feeds": "Reflector CEX fresh 70s + Chainlink heartbeat-fresh 22961s/86400 + RedStone stale 22930s excluded",
+    "check_100bps": {
+      "ok": true,
+      "fresh_count": 2,
+      "quorum_count": 2,
+      "filtered_count": 0,
+      "max_deviation_bps": 11
+    }
+  },
+  "tests": "45/45 (30 MedianGuard + 9 SafeVault + 6 Router incl. lending liquidation)"
+}
