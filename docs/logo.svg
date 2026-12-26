@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<rect x="36" y="36" width="440" height="440" rx="64" fill="#111827" stroke="#1f2a44" stroke-width="3"/>
+<line x1="162" y1="150" x2="300" y2="256" stroke="#2dd4bf" stroke-width="10"/>
+<line x1="162" y1="256" x2="300" y2="256" stroke="#818cf8" stroke-width="10"/>
+<line x1="162" y1="362" x2="300" y2="256" stroke="#f87171" stroke-width="10"/>
+<circle cx="136" cy="150" r="26" fill="#2dd4bf"/><circle cx="136" cy="256" r="26" fill="#818cf8"/><circle cx="136" cy="362" r="26" fill="#f87171"/>
+<circle cx="352" cy="256" r="52" fill="none" stroke="#2dd4bf" stroke-width="12"/>
+<polyline points="326,258 348,282 384,232" fill="none" stroke="#2dd4bf" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="256" y="448" font-family="sans-serif" font-size="44" font-weight="bold" fill="#e5eaf5" text-anchor="middle">MedianGuard</text>
+</svg>

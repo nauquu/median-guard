@@ -1,6 +1,6 @@
 # MedianGuard — multi-oracle median price guard for Soroban
 
-![MedianGuard logo](docs/logo-512.png)
+<img src="docs/logo.svg" width="160" alt="MedianGuard logo">
 
 **The damage scenario.** A lending pool prices collateral from a single oracle feed.
 That feed flash-spikes +50% for one update — a bug, a manipulated source, a stale
@@ -33,7 +33,7 @@ No wallet needed; every action is a real Stellar testnet transaction.
 
 ![MedianGuard fault-injection mode: mock feeds, SafeVault, one-click attacks](docs/demo-fault-injection.png)
 
-![MedianGuard architecture: feeds, quorum guard, SafeVault, SEP-40 tier](docs/architecture.png)
+![MedianGuard architecture: feeds, quorum guard, SafeVault, SEP-40 tier](docs/architecture.svg)
 
 ## Live on Stellar testnet
 
@@ -224,6 +224,7 @@ deployments.json          Current testnet contract IDs
 ## BUIDL assets
 
 Upload-ready images in `docs/`: `logo-512.png` (512×512 logo),
-`demo-live.png`, `demo-fault-injection.png`, `architecture.png`.
+`demo-live.png`, `demo-fault-injection.png`, `architecture.png`
+(SVG mirrors `logo.svg` / `architecture.svg` for inline rendering).
 
 MIT licensed. Built for Stellar Hacks: Full Orbit (DoraHacks), testnet only.
