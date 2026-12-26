@@ -208,8 +208,12 @@ async function simulate(contractId, method, args = []) {
   return { value: Sdk.scValToNative(sim.result.retval), sim, tx };
 }
 
-function feedCard(label, addr, feed, dp, note = "") {
-  const dev = Number(feed.deviation_bps);
+function feedCard(label, addr, feed, dp, note = "", medianRaw = null) {
+  // Recompute deviation against the exact hero median shown above, so hero
+  // and cards always agree even if quote()/check() RPC reads skew by a ledger.
+  const dev = (medianRaw && BigInt(medianRaw) > 0n && BigInt(feed.price) > 0n)
+    ? Math.round(Number((BigInt(feed.price) - BigInt(medianRaw)) * 10000n / BigInt(medianRaw)))
+    : Number(feed.deviation_bps);
   const width = Math.min(Math.abs(dev) / 5, 50); // 250bps = full half-bar
   const bar = feed.fresh
     ? `<div class="bar"><i class="${dev < 0 ? "neg" : ""}" style="${dev < 0
@@ -230,7 +234,7 @@ async function refreshLive() {
       [Sdk.nativeToScVal(liveThreshold, { type: "u32" })]);
     $("live-median").textContent = fmtPrice(report.ok ? report.median : q.median, 2);
     $("live-sub").textContent =
-      `${q.fresh_count} fresh feeds · quorum ${report.quorum_count}` +
+      `${q.fresh_count} fresh feeds · quorum ${report.quorum_count} (min 2 — below that it blocks, never serves on 1 feed)` +
       ` · trimmed ${report.filtered_count} · max deviation ${report.max_deviation_bps} bps` +
       (Number(q.fresh_count) === 2
         ? " · 2-feed mode: median = average of the two, no trimming possible" : "");
@@ -240,8 +244,8 @@ async function refreshLive() {
     $("live-feeds").innerHTML = q.feeds.map((f, i) =>
       feedCard(LIVE_LABELS[i] || "Feed " + i, "", f, 2,
         i === 2 && !f.fresh
-          ? "pull oracle — stale payload excluded by design; guard runs on fresh Reflector feeds"
-          : "")).join("");
+          ? "pull oracle — stale payload excluded by design; guard needs min_quorum=2 agreeing fresh feeds, else it blocks (never serves on 1 feed)"
+          : "", report.ok ? report.median : q.median)).join("");
   } catch (e) {
     $("live-sub").textContent = "RPC error: " + e.message;
   }
@@ -272,7 +276,7 @@ async function refreshDemo() {
     $("demo-quorum").textContent =
       `quorum ${report.quorum_count} · trimmed ${report.filtered_count} · max dev ${report.max_deviation_bps} bps`;
     $("demo-feeds").innerHTML = q.feeds.map((f, i) =>
-      feedCard(DEMO_LABELS[i], CFG.mockOracles[i], f, 5)).join("");
+      feedCard(DEMO_LABELS[i], CFG.mockOracles[i], f, 5, "", report.ok ? report.median : q.median)).join("");
     cacheWithdrawFootprint();
     // Mock feeds go stale 1h after seeding, so a judge arriving later would
     // see BLOCKED before touching anything. If every mock is stale (nobody
@@ -351,7 +355,17 @@ async function sendCall(contractId, method, args, label) {
       return got;
     }
     if (got.status === "FAILED") {
-      logTx(`⛔ ${label} FAILED on-chain (guard blocked it — no funds moved) · <a target="_blank" rel="noopener" href="${EXPLORER}/tx/${sent.hash}">view tx</a>`);
+      let decoded = "";
+      if (method === "withdraw") {
+        try {
+          const { value: rep } = await simulate(CFG.guardDemo, "check",
+            [Sdk.nativeToScVal(100, { type: "u32" })]);
+          decoded = " · decoded error: SafeVault PriceUntrusted ← MedianGuard " +
+            ["", "Divergence", "Stale", "NotEnoughFeeds"][rep.reason] +
+            ` (fresh ${rep.fresh_count}, quorum ${rep.quorum_count}/${rep.min_quorum ?? 2})`;
+        } catch {}
+      }
+      logTx(`⛔ ${label} FAILED on-chain (guard blocked it — no funds moved)${decoded} · <a target="_blank" rel="noopener" href="${EXPLORER}/tx/${sent.hash}">view tx</a>`);
       return got;
     }
   }

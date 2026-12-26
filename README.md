@@ -92,12 +92,17 @@ $44,699.80 (−5 bps) — median **$44,723.70**, guard passing at a 100 bps budg
 4. **Typed errors:** `Divergence` / `Stale` / `NotEnoughFeeds`, so consumers
    and UIs can react precisely. `check()` is the non-failing variant that
    returns a full report and records `GuardRejected` events on-chain.
-5. **Even-count median:** with an even number of fresh feeds (e.g. exactly 2
+5. **Deployed quorum parameters (no ambiguity):** both live and demo instances
+   run `min_feeds = 2, min_quorum = 2`. With 2 fresh feeds both must agree
+   within budget; with only 1 fresh feed the guard **blocks**
+   (`Stale`/`NotEnoughFeeds`) — it never "keeps serving" on a single feed.
+   RedStone going stale therefore degrades 3→2 feeds, never 2→1 silently.
+6. **Even-count median:** with an even number of fresh feeds (e.g. exactly 2
    when RedStone is stale) the median is the **average of the two middle
    values** — never the upper feed. In 2-feed mode no outlier can be trimmed,
    so `guard()` passes only if both feeds agree within the caller's deviation
    budget; otherwise it blocks. The demo UI labels this mode explicitly.
-6. **Two integration tiers — read this before integrating:**
+7. **Two integration tiers — read this before integrating:**
 
    | Tier | Call | Protection |
    |---|---|---|
@@ -171,7 +176,11 @@ cargo test                 # 22 unit tests (16 MedianGuard + 6 SafeVault)
 ./scripts/extend-ttl.sh    # re-extend contract TTLs (~31 days)
 ```
 
-Requires Rust + `wasm32v1-none` target and Stellar CLI ≥ 30. `deploy.sh` is
+Requires Rust (stable) + `wasm32v1-none` target (`rustup target add
+wasm32v1-none`) and Stellar CLI ≥ 30 for deploy/TTL scripts; `cargo test`
+alone needs only Rust. Clean-clone verified 2026-12-26: fresh copy without
+`target/`, `cargo test` → 22/22 pass. TTLs for all 6 deployed contracts
+re-extended 2026-12-26 (`./scripts/extend-ttl.sh`, ~31 days). `deploy.sh` is
 the one-command redeploy for testnet resets/archival; it seeds mock prices
 from the live Reflector XLM/USD reading.
 
@@ -226,5 +235,18 @@ deployments.json          Current testnet contract IDs
 Upload-ready images in `docs/`: `logo-512.png` (512×512 logo),
 `demo-live.png`, `demo-fault-injection.png`, `architecture.png`
 (SVG mirrors `logo.svg` / `architecture.svg` for inline rendering).
+
+## Roadmap (not integrated — do not score as shipped)
+
+- **DIA oracle feed (planned):** a third independent provider via the same
+  SEP-40 feed interface; shown dashed in the architecture diagram. Not wired
+  into any deployed instance today.
+- Mainnet deployment, multi-asset registry, TWAP — out of scope for this build.
+
+## Demo video
+
+`docs/medianguard-demo.mp4` (75s, captioned walkthrough: live guard →
+spike trimmed → divergence blocked on-chain → reset). Also linked from the
+BUIDL page.
 
 MIT licensed. Built for Stellar Hacks: Full Orbit (DoraHacks), testnet only.
