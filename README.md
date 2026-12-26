@@ -49,7 +49,12 @@ No wallet needed; every action is a real Stellar testnet transaction.
 | MedianGuard LIVE (BTC/USD) | [`CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG`](https://stellar.expert/explorer/testnet/contract/CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG) |
 | MedianGuard DEMO (XLM/USD, mock feeds) | [`CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H`](https://stellar.expert/explorer/testnet/contract/CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H) |
 | SafeVault (native XLM) | [`CA2TWFX7UUOB454MDNPKLCSTSGZ7ZJDAK3YQCZSR4LNU3RHFBYZOY4ZJ`](https://stellar.expert/explorer/testnet/contract/CA2TWFX7UUOB454MDNPKLCSTSGZ7ZJDAK3YQCZSR4LNU3RHFBYZOY4ZJ) |
-| Mock oracles A / B / C | `CDZMQTVAGCMJHUONQJ3LM3KPHRDD7RJYQLNHT4MPMZSMANFC7J32JT2F` · `CB3MJ2A3MDWYZ4YRAPCBLR5MWUOJJP4RZUBNBC67ZACMYPYBFWQEULGO` · `CBOEPATBVSARPOAUPJSIL772PBFR3J3DAKLXTUGHFUSMDFHL4XZ66OT2` |
+| Mock oracle A | [`CDZMQTVAGCMJHUONQJ3LM3KPHRDD7RJYQLNHT4MPMZSMANFC7J32JT2F`](https://stellar.expert/explorer/testnet/contract/CDZMQTVAGCMJHUONQJ3LM3KPHRDD7RJYQLNHT4MPMZSMANFC7J32JT2F) |
+| Mock oracle B | [`CB3MJ2A3MDWYZ4YRAPCBLR5MWUOJJP4RZUBNBC67ZACMYPYBFWQEULGO`](https://stellar.expert/explorer/testnet/contract/CB3MJ2A3MDWYZ4YRAPCBLR5MWUOJJP4RZUBNBC67ZACMYPYBFWQEULGO) |
+| Mock oracle C | [`CBOEPATBVSARPOAUPJSIL772PBFR3J3DAKLXTUGHFUSMDFHL4XZ66OT2`](https://stellar.expert/explorer/testnet/contract/CBOEPATBVSARPOAUPJSIL772PBFR3J3DAKLXTUGHFUSMDFHL4XZ66OT2) |
+| Reflector CEX/DEX feed (upstream) | [`CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`](https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63) |
+| Reflector DEX feed (upstream) | [`CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP`](https://stellar.expert/explorer/testnet/contract/CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP) |
+| RedStone adapter (upstream) | [`CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3`](https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3) |
 
 Sample transactions (2026-12-16):
 
@@ -246,6 +251,22 @@ quorum fields for DEMO. In the committed snapshot, LIVE was `ok=true`,
 fresh 2, quorum 2, filtered 0, max deviation 20 bps, with RedStone stale at
 15,730s; DEMO was `ok=true`, fresh 3, quorum 3, filtered 0, max deviation
 0 bps.
+
+Sanitized verification output from that snapshot (2026-12-26 15:16:17 UTC,
+RPC simulation, `--send=no`; full machine-readable record in
+[`docs/proof-snapshot-2026-12-26.json`](docs/proof-snapshot-2026-12-26.json)):
+
+| Feed / result | Price (testnet USD) | Age | Deviation vs median | Fresh? |
+|---|---:|---:|---:|---|
+| Reflector CEX/DEX | $49,304.70861192234045 | 70s | +20 bps | ✅ yes |
+| Reflector DEX | $49,106.66239397112796 | 70s | −20 bps | ✅ yes |
+| RedStone adapter | $49,329.05758897000000 | 15,730s (> 7,200s max age) | 0 bps (excluded) | ⛔ stale — rejected |
+| **Guard `check(100 bps)`** | **median $49,205.68550294673420** | — | **max deviation 20 bps** | **PASS — `ok=true`, fresh 2, quorum 2, filtered 0** |
+
+This is the stale-rejection proof in one table: RedStone was excluded for
+age, not price, and the guard still passed on the two fresh Reflector feeds
+because `min_feeds = min_quorum = 2`. No secret keys or admin credentials
+are included in the snapshot.
 
 ## Edge cases covered by tests
 

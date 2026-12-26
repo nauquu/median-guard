@@ -3,11 +3,17 @@
     "contracts": {
         "median_guard_demo_xlm_usd": "CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H",
         "median_guard_live_btc_usd": "CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG",
+        "mock_oracle_a": "CDZMQTVAGCMJHUONQJ3LM3KPHRDD7RJYQLNHT4MPMZSMANFC7J32JT2F",
+        "mock_oracle_b": "CB3MJ2A3MDWYZ4YRAPCBLR5MWUOJJP4RZUBNBC67ZACMYPYBFWQEULGO",
+        "mock_oracle_c": "CBOEPATBVSARPOAUPJSIL772PBFR3J3DAKLXTUGHFUSMDFHL4XZ66OT2",
         "mock_oracles": [
             "CDZMQTVAGCMJHUONQJ3LM3KPHRDD7RJYQLNHT4MPMZSMANFC7J32JT2F",
             "CB3MJ2A3MDWYZ4YRAPCBLR5MWUOJJP4RZUBNBC67ZACMYPYBFWQEULGO",
             "CBOEPATBVSARPOAUPJSIL772PBFR3J3DAKLXTUGHFUSMDFHL4XZ66OT2"
         ],
+        "redstone_adapter": "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
+        "reflector_cex_dex_feed": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+        "reflector_dex_feed": "CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP",
         "safe_vault": "CA2TWFX7UUOB454MDNPKLCSTSGZ7ZJDAK3YQCZSR4LNU3RHFBYZOY4ZJ"
     },
     "demo_guard": {
@@ -41,6 +47,17 @@
             "sufficient": true
         }
     },
+    "explorer_links": {
+        "median_guard_demo_xlm_usd": "https://stellar.expert/explorer/testnet/contract/CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H",
+        "median_guard_live_btc_usd": "https://stellar.expert/explorer/testnet/contract/CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG",
+        "mock_oracle_a": "https://stellar.expert/explorer/testnet/contract/CDZMQTVAGCMJHUONQJ3LM3KPHRDD7RJYQLNHT4MPMZSMANFC7J32JT2F",
+        "mock_oracle_b": "https://stellar.expert/explorer/testnet/contract/CB3MJ2A3MDWYZ4YRAPCBLR5MWUOJJP4RZUBNBC67ZACMYPYBFWQEULGO",
+        "mock_oracle_c": "https://stellar.expert/explorer/testnet/contract/CBOEPATBVSARPOAUPJSIL772PBFR3J3DAKLXTUGHFUSMDFHL4XZ66OT2",
+        "redstone_adapter": "https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
+        "reflector_cex_dex_feed": "https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
+        "reflector_dex_feed": "https://stellar.expert/explorer/testnet/contract/CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP",
+        "safe_vault": "https://stellar.expert/explorer/testnet/contract/CA2TWFX7UUOB454MDNPKLCSTSGZ7ZJDAK3YQCZSR4LNU3RHFBYZOY4ZJ"
+    },
     "live_guard": {
         "asset": "BTC/USD (testnet oracle values, not mainnet BTC)",
         "check_100_bps": {
@@ -62,7 +79,9 @@
             "feeds": [
                 {
                     "age_secs": 70,
+                    "contract_id": "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
                     "deviation_bps": 20,
+                    "explorer_url": "https://stellar.expert/explorer/testnet/contract/CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63",
                     "fresh": true,
                     "index": 0,
                     "label": "Reflector CEX/DEX",
@@ -71,7 +90,9 @@
                 },
                 {
                     "age_secs": 70,
+                    "contract_id": "CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP",
                     "deviation_bps": -20,
+                    "explorer_url": "https://stellar.expert/explorer/testnet/contract/CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP",
                     "fresh": true,
                     "index": 1,
                     "label": "Reflector DEX",
@@ -80,7 +101,9 @@
                 },
                 {
                     "age_secs": 15730,
+                    "contract_id": "CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
                     "deviation_bps": 0,
+                    "explorer_url": "https://stellar.expert/explorer/testnet/contract/CBIHT4HVRIT5OMVLSXZ44J2ZAXYBDDGOSCN3LTN2DOC6SWHDS5IP6BK3",
                     "fresh": false,
                     "index": 2,
                     "interpretation": "RedStone age 15730s exceeds the 7200s max age, so it is stale and excluded; the guard still passes on the two fresh Reflector feeds because min_quorum is 2.",
@@ -95,7 +118,8 @@
             "median_usd": "49205.68550294673420",
             "min_feeds": 2,
             "sufficient": true
-        }
+        },
+        "verification_summary": "PASS: check(100 bps) ok=true, fresh_count=2, quorum_count=2, filtered_count=0, max_deviation_bps=20, median_usd=49205.68550294673420; Reflector feeds age 70s at +20/-20 bps; RedStone age 15730s > 7200s max age, stale and excluded."
     },
     "method": "Stellar CLI contract invoke with --send=no (RPC simulation; no transaction submitted)",
     "network": "Stellar testnet",
