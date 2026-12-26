@@ -1,5 +1,7 @@
 # MedianGuard — multi-oracle median price guard for Soroban
 
+![MedianGuard logo](docs/logo-512.png)
+
 **The damage scenario.** A lending pool prices collateral from a single oracle feed.
 That feed flash-spikes +50% for one update — a bug, a manipulated source, a stale
 publisher. In the same ledger, an attacker borrows against inflated collateral and
@@ -30,6 +32,8 @@ No wallet needed; every action is a real Stellar testnet transaction.
 ![MedianGuard live mode: three BTC/USD feeds and the guarded median](docs/demo-live.png)
 
 ![MedianGuard fault-injection mode: mock feeds, SafeVault, one-click attacks](docs/demo-fault-injection.png)
+
+![MedianGuard architecture: feeds, quorum guard, SafeVault, SEP-40 tier](docs/architecture.png)
 
 ## Live on Stellar testnet
 
@@ -71,7 +75,8 @@ $44,699.80 (−5 bps) — median **$44,723.70**, guard passing at a 100 bps budg
                                            │ quorum trim │                 │ guard ok  │
                                            └─────────────┘                 └───────────┘
                                                   ▲
-                              SEP-40 drop-in: lastprice() = guarded median
+                       SEP-40 drop-in: lastprice() = fresh-feed median
+                       (staleness + min_feeds gates only — see tiers below)
 ```
 
 1. **Normalize** every feed to 14 decimals in `i128` (feeds in the wild return
@@ -87,9 +92,20 @@ $44,699.80 (−5 bps) — median **$44,723.70**, guard passing at a 100 bps budg
 4. **Typed errors:** `Divergence` / `Stale` / `NotEnoughFeeds`, so consumers
    and UIs can react precisely. `check()` is the non-failing variant that
    returns a full report and records `GuardRejected` events on-chain.
-5. **SEP-40 drop-in:** MedianGuard implements `lastprice / decimals /
-   resolution / base / assets` itself. Any contract consuming a single SEP-40
-   oracle gains median + quorum protection by changing one contract ID.
+5. **Even-count median:** with an even number of fresh feeds (e.g. exactly 2
+   when RedStone is stale) the median is the **average of the two middle
+   values** — never the upper feed. In 2-feed mode no outlier can be trimmed,
+   so `guard()` passes only if both feeds agree within the caller's deviation
+   budget; otherwise it blocks. The demo UI labels this mode explicitly.
+6. **Two integration tiers — read this before integrating:**
+
+   | Tier | Call | Protection |
+   |---|---|---|
+   | SEP-40 drop-in | `lastprice(asset)` | Median over fresh feeds, gated **only** by `max_age_secs` staleness and `min_feeds`. **No deviation budget, no quorum trimming** — a fresh-but-wrong feed still moves the median. Zero code change for existing SEP-40 consumers. |
+   | Full guard | `guard(max_deviation_bps)` | Quorum-cluster median, outlier trimming with `OutlierFiltered` events, typed `Divergence`/`Stale`/`NotEnoughFeeds` errors. This is what SafeVault calls before withdrawals. |
+
+   The drop-in tier is a compatibility shim, not the security product; value-moving
+   consumers should call `guard()`.
 
 ### Contract API (MedianGuard)
 
@@ -128,11 +144,16 @@ simulation for reads, no wallet needed to watch):
 - **Live Testnet mode:** real Reflector + RedStone BTC/USD feeds, per-feed
   price/age/deviation, guarded median, adjustable deviation budget. Testnet
   feeds update sparsely, so this instance allows 2h-old readings and shows
-  each feed's age instead of pretending to be real-time.
+  each feed's age instead of pretending to be real-time. A stale RedStone card
+  is annotated in the UI (pull-oracle payload excluded by design), and 2-feed
+  mode is labeled with its average-of-two median rule.
 - **Fault-Injection mode:** three mock XLM/USD oracles + SafeVault. One-click
   real testnet transactions: deposit, withdraw, inject a +50% spike (trimmed
   by quorum, withdrawal still works), inject divergence or staleness
-  (withdrawal fails on-chain with a verifiable hash), reset.
+  (withdrawal fails on-chain with a verifiable hash), reset. If a previous
+  visitor left the feeds spiked/diverged/stale, a **"Demo state modified"**
+  banner with a one-click reset appears. Every transaction in the log links
+  to its stellar.expert testnet page.
 
 Serve it with any static server, e.g. `python3 -m http.server -d frontend`.
 The demo signs with an embedded throwaway **testnet** keypair (worthless
@@ -199,5 +220,10 @@ scripts/deploy.sh         One-command testnet redeploy
 scripts/extend-ttl.sh     TTL extension for all deployed contracts
 deployments.json          Current testnet contract IDs
 ```
+
+## BUIDL assets
+
+Upload-ready images in `docs/`: `logo-512.png` (512×512 logo),
+`demo-live.png`, `demo-fault-injection.png`, `architecture.png`.
 
 MIT licensed. Built for Stellar Hacks: Full Orbit (DoraHacks), testnet only.

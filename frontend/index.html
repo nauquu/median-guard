@@ -57,6 +57,9 @@
   a:hover{text-decoration:underline}
   .small{font-size:12.5px;color:var(--muted)}
   .hidden{display:none}
+  .banner{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between;
+        border:1px solid var(--warn);background:rgba(251,191,36,.10);border-radius:12px;
+        padding:12px 16px;margin-bottom:14px;font-size:14px}
   footer{margin-top:34px;color:var(--muted);font-size:13px}
   code{font-family:var(--mono);font-size:12.5px}
 </style>
@@ -95,7 +98,11 @@
     <p class="small">Feeds: Reflector CEX/DEX + Reflector DEX (SEP-40, 14 decimals) and the
       RedStone adapter (pull oracle, 8 decimals) — normalized on-chain to 14 decimals.
       Testnet feeds update sparsely, so this instance allows readings up to 2h old and
-      shows each feed's age. Contract
+      shows each feed's age. RedStone is a pull oracle: a stale payload is expected on
+      testnet and is excluded by design — the guard then runs on the fresh Reflector
+      feeds. With exactly 2 fresh feeds the median is the <b>average of the two</b>
+      (even-count median, not the upper value) and no outlier can be trimmed, so both
+      feeds must agree within your deviation budget or the guard blocks. Contract
       <a id="live-contract-link" target="_blank" rel="noopener"></a></p>
   </section>
 
@@ -117,6 +124,11 @@
         <div style="margin:6px 0"><span class="pill warn" id="demo-status">…</span></div>
         <div class="meta" id="demo-quorum"></div>
       </div>
+    </div>
+    <div class="banner hidden" id="demo-banner">
+      <span>⚠️ <b>Demo state modified</b> — feeds are spiked, diverged or stale
+        (possibly by a previous visitor). Reset to the honest baseline before judging.</span>
+      <button class="act" id="btn-banner-reset">Reset feeds</button>
     </div>
     <div class="grid" id="demo-feeds"></div>
 
@@ -145,8 +157,11 @@
   </section>
 
   <footer>
-    MedianGuard also implements SEP-40 (<code>lastprice / decimals / resolution / base / assets</code>),
-    so any Soroban contract can swap a single oracle for MedianGuard by changing one contract ID.
+    Two integration tiers: SEP-40 drop-in (<code>lastprice / decimals / resolution / base / assets</code>)
+    returns the median over fresh feeds gated only by staleness + <code>min_feeds</code> —
+    no deviation budget, no quorum trimming. For full protection call
+    <code>guard(max_deviation_bps)</code> directly (what SafeVault does): quorum-cluster
+    median, outlier trimming, typed errors.
     Prices refresh every 15s via RPC simulation — no wallet needed to watch.
   </footer>
 </div>
@@ -193,7 +208,7 @@ async function simulate(contractId, method, args = []) {
   return { value: Sdk.scValToNative(sim.result.retval), sim, tx };
 }
 
-function feedCard(label, addr, feed, dp) {
+function feedCard(label, addr, feed, dp, note = "") {
   const dev = Number(feed.deviation_bps);
   const width = Math.min(Math.abs(dev) / 5, 50); // 250bps = full half-bar
   const bar = feed.fresh
@@ -204,6 +219,7 @@ function feedCard(label, addr, feed, dp) {
     <div class="addr">${addr ? shortAddr(addr) : ""}</div>
     <div class="price">${fmtPrice(feed.price, dp)}</div>
     <div class="meta">${fmtAge(feed.age_secs)} · deviation ${dev > 0 ? "+" : ""}${dev} bps vs median</div>
+    ${note ? `<div class="meta">${note}</div>` : ""}
     ${bar}</div>`;
 }
 
@@ -212,16 +228,20 @@ async function refreshLive() {
     const { value: q } = await simulate(CFG.guardLive, "quote");
     const { value: report } = await simulate(CFG.guardLive, "check",
       [Sdk.nativeToScVal(liveThreshold, { type: "u32" })]);
-    $("live-median").textContent = fmtPrice(q.median, 2);
+    $("live-median").textContent = fmtPrice(report.ok ? report.median : q.median, 2);
     $("live-sub").textContent =
       `${q.fresh_count} fresh feeds · quorum ${report.quorum_count}` +
-      (report.filtered_count ? ` · ${report.filtered_count} outlier(s) trimmed` : "") +
-      ` · max deviation ${report.max_deviation_bps} bps`;
+      ` · trimmed ${report.filtered_count} · max deviation ${report.max_deviation_bps} bps` +
+      (Number(q.fresh_count) === 2
+        ? " · 2-feed mode: median = average of the two, no trimming possible" : "");
     const st = $("live-status");
     st.textContent = report.ok ? "✓ GUARD PASS" : "✗ BLOCKED · " + ["", "DIVERGENCE", "STALE", "NOT ENOUGH FEEDS"][report.reason];
     st.className = "pill " + (report.ok ? "ok" : "bad");
     $("live-feeds").innerHTML = q.feeds.map((f, i) =>
-      feedCard(LIVE_LABELS[i] || "Feed " + i, "", f, 2)).join("");
+      feedCard(LIVE_LABELS[i] || "Feed " + i, "", f, 2,
+        i === 2 && !f.fresh
+          ? "pull oracle — stale payload excluded by design; guard runs on fresh Reflector feeds"
+          : "")).join("");
   } catch (e) {
     $("live-sub").textContent = "RPC error: " + e.message;
   }
@@ -234,8 +254,12 @@ async function refreshDemo() {
       [Sdk.nativeToScVal(100, { type: "u32" })]);
     const { value: bal } = await simulate(CFG.safeVault, "balance_of",
       [Sdk.nativeToScVal(CFG.demoAccount, { type: "address" })]);
-    $("demo-median").textContent = fmtPrice(q.median, 5);
-    $("demo-sub").textContent = `${q.fresh_count} fresh feeds · min quorum 2 of 3`;
+    $("demo-median").textContent = fmtPrice(report.ok ? report.median : q.median, 5);
+    $("demo-sub").textContent =
+      `${q.fresh_count} fresh feeds · quorum ${report.quorum_count} (min 2 of 3)` +
+      ` · trimmed ${report.filtered_count} · max deviation ${report.max_deviation_bps} bps`;
+    $("demo-banner").classList.toggle("hidden",
+      report.ok && Number(q.fresh_count) === 3 && Number(report.filtered_count) === 0);
     $("vault-balance").textContent = (Number(bal) / 1e7).toLocaleString() + " XLM";
     try {
       const { value: val } = await simulate(CFG.safeVault, "collateral_value_usd",
@@ -413,6 +437,7 @@ $("btn-stale").onclick = e => busy(e.target, async () => {
   await setMock(1, p[1], nowSec() - 7200);
   logTx("🧊 feeds A+B frozen 2h ago (max age 1h) — Withdraw should fail on-chain");
 });
+$("btn-banner-reset").onclick = () => $("btn-reset").click();
 $("btn-reset").onclick = e => busy(e.target, async () => {
   const p = await mockPrices();
   const fresh = p.filter(v => v > 0n).sort((a, b) => a < b ? -1 : 1);
