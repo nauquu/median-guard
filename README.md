@@ -8,8 +8,9 @@ publisher. In the same ledger, an attacker borrows against inflated collateral a
 drains the pool; or honest users get liquidated at a price that never existed.
 The pool did nothing wrong except trust one feed's word.
 
-MedianGuard removes that single point of failure. It reads several independent
-oracle feeds, normalizes them to one scale, drops stale readings, trims outliers
+MedianGuard removes that single point of failure. It reads multiple
+oracle feeds (multi-feed, not automatically independent — see the
+single-operator limitation below), normalizes them to one scale, drops stale readings, trims outliers
 by quorum, and only vouches for a price when enough feeds mutually agree.
 Consumers call `guard()` and abort when it refuses — demonstrated end-to-end by
 **SafeVault**, a collateral vault whose withdrawals fail on-chain when feeds
@@ -33,11 +34,11 @@ No wallet needed; every action is a real Stellar testnet transaction.
 
 ![MedianGuard fault-injection mode: mock feeds, SafeVault, one-click attacks](docs/demo-fault-injection.png)
 
-> Screenshot timing note: the fault-injection screenshot above was captured
-> before the **“Demo state modified”** banner was patched into the frontend.
-> Its absence in the image is a capture-timing artifact; the current demo
-> shows that banner, with one-click reset, whenever feeds are spiked,
-> diverged, stale, filtered, or blocked.
+> Post-capture note: the fault-injection screenshot above predates the
+> **“Demo state modified”** banner added to the frontend on 2026-12-26.
+> Its absence in the image is a capture-timing artifact, not current
+> behavior; the live demo now shows that banner, with one-click reset,
+> whenever feeds are spiked, diverged, stale, filtered, or blocked.
 
 ![MedianGuard architecture: feeds, quorum guard, SafeVault, SEP-40 tier](docs/architecture.svg)
 
@@ -68,7 +69,8 @@ mainnet BTC), 2 fresh Reflector feeds (140s old, ±19 bps), RedStone
 (max deviation 0 bps), SafeVault holds 70 XLM, 36/36 tests pass.
 
 At deploy time the live guard read BTC/USD (live testnet oracle feed values)
-from three independent sources —
+from three feeds across two operators
+(two Reflector feeds share one operator; RedStone is the second) —
 Reflector CEX/DEX $44,723.70, Reflector DEX $44,965.15 (+53 bps), RedStone
 $44,699.80 (−5 bps) — median **$44,723.70**, guard passing at a 100 bps budget.
 
@@ -278,6 +280,10 @@ dependencies.
 
 ## Cost profile (measured, testnet)
 
+Units: **1 XLM = 10,000,000 stroops**; every fee below is given in both
+XLM and stroops, and each stroop total is the sum of its parts
+(non-refundable resource fee + refundable fee + 100-stroop inclusion fee).
+
 Real numbers only — fees read from stellar.expert on 2026-12-26 for the
 sample transactions linked above (both submitted 2026-12-16), sizes from
 the release artifacts of that deploy build. Nothing here is estimated;
@@ -285,8 +291,8 @@ where a number was not retrieved, it is omitted rather than guessed.
 
 | Operation | Evidence | Fee charged | Tx size |
 |---|---|---|---|
-| `check(100 bps)` on live BTC guard (3 fresh feeds, quorum 3/3) | [`9b34386e…fff7ad6`](https://stellar.expert/explorer/testnet/tx/9b34386e7f9753e702eb56eb67b1a85c7b480c6a2f45c5a178e7bb509fff7ad6), ledger 6273618 | 0.0003913 XLM (3,913 stroops = 3,285 non-refundable + 528 refundable + 100 min op fee) | 608 bytes |
-| SafeVault `withdraw` at guarded price (guard call + token transfer) | [`52388c1a…e86f3c`](https://stellar.expert/explorer/testnet/tx/52388c1ad1eb566eb45fec08edc4e1028226d6fc3dbd4786dd570ccc65e86f3c), ledger 6273622 | 0.0010118 XLM (10,118 stroops = 9,021 non-refundable + 997 refundable + 100 min op fee) | 1,100 bytes |
+| `check(100 bps)` on live BTC guard (3 fresh feeds, quorum 3/3) | [`9b34386e…fff7ad6`](https://stellar.expert/explorer/testnet/tx/9b34386e7f9753e702eb56eb67b1a85c7b480c6a2f45c5a178e7bb509fff7ad6), ledger 6273618 | 0.0003913 XLM (3,913 stroops = 3,285 non-refundable + 528 refundable + 100 inclusion fee) | 608 bytes |
+| SafeVault `withdraw` at guarded price (guard call + token transfer) | [`52388c1a…e86f3c`](https://stellar.expert/explorer/testnet/tx/52388c1ad1eb566eb45fec08edc4e1028226d6fc3dbd4786dd570ccc65e86f3c), ledger 6273622 | 0.0010118 XLM (10,118 stroops = 9,021 non-refundable + 997 refundable + 100 inclusion fee) | 1,100 bytes |
 | `quote()` / `check()` reads via RPC simulation (demo UI) | No transaction submitted | No fee charged (simulation only — see note) | — |
 
 Contract WASM sizes (`target/wasm32v1-none/release/`, 2026-12-16 deploy
@@ -359,8 +365,14 @@ Upload-ready images in `docs/`: `logo-512.png` (512×512 logo),
 
 ## Demo video
 
-`docs/medianguard-demo.mp4` (68s, captioned walkthrough: live guard →
-spike trimmed → divergence blocked on-chain → reset). Also linked from the
-BUIDL page.
+`docs/medianguard-demo.mp4` — exactly 68s, burned-in captions, flow:
+title → ① live BTC/USD guard → ② inject spike +50% (quorum trims it,
+withdrawal still works) → ③ divergence = blocked on-chain
+(architecture + decoded error / tx link) → closing “try it in 60
+seconds” card. No reset step is shown in the video; reset is a live-demo
+button. Post-capture copy note: frames still show the pre-2026-12-26
+header wording “Independent feeds”; current live copy says “Multiple
+feeds” — honest multi-feed wording, since the two Reflector feeds share
+one operator. Also linked from the BUIDL page.
 
 MIT licensed. Built for Stellar Hacks: Full Orbit (DoraHacks), testnet only.

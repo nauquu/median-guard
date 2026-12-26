@@ -22,14 +22,14 @@
   .tab{padding:9px 16px;border:1px solid var(--line);border-radius:999px;background:var(--panel);
        color:var(--muted);cursor:pointer;font-weight:600}
   .tab.active{color:#06231f;background:linear-gradient(90deg,var(--accent),#5eead4);border-color:transparent}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:14px}
   .card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
-        border-radius:14px;padding:16px}
-  .card h3{margin:0 0 2px;font-size:14px}
+        border-radius:14px;padding:16px;min-width:0;overflow-wrap:anywhere}
+  .card h3{margin:0 0 2px;font-size:14px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
   .card .addr{font-family:var(--mono);font-size:11px;color:var(--muted);word-break:break-all}
-  .price{font-family:var(--mono);font-size:26px;margin:10px 0 2px}
+  .price{font-family:var(--mono);font-size:26px;margin:10px 0 2px;overflow-wrap:anywhere}
   .meta{color:var(--muted);font-size:13px}
-  .pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:700}
+  .pill{display:inline-block;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:normal;line-height:1.35}
   .pill.ok{background:rgba(52,211,153,.15);color:var(--ok)}
   .pill.bad{background:rgba(248,113,113,.15);color:var(--bad)}
   .pill.warn{background:rgba(251,191,36,.15);color:var(--warn)}
@@ -69,7 +69,7 @@
 <div class="wrap">
   <header>
     <h1>Median<span class="grad">Guard</span></h1>
-    <p>A multi-oracle median price guard for Soroban. Independent feeds are normalized,
+    <p>A multi-oracle median price guard for Soroban. Multiple feeds are normalized,
        stale readings dropped, outliers trimmed by quorum — and consumers like SafeVault
        refuse to move funds when the price cannot be trusted. Testnet only.</p>
   </header>
@@ -223,11 +223,20 @@ function feedCard(label, addr, feed, dp, note = "", medianRaw = null) {
   const bar = feed.fresh
     ? `<div class="bar"><i class="${dev < 0 ? "neg" : ""}" style="${dev < 0
         ? `right:50%;left:auto;width:${width}%` : `width:${width}%`}"></i></div>` : "";
+  const noData = !(BigInt(feed.price) > 0n) || Number(feed.timestamp) === 0;
+  const badge = noData
+    ? `<span class="pill warn">no data · excluded</span>`
+    : feed.fresh
+      ? `<span class="pill ok">fresh</span>`
+      : `<span class="pill bad">stale · ${fmtAge(feed.age_secs)} &gt; max age · excluded</span>`;
+  const meta = noData
+    ? "no reading returned · excluded from median"
+    : `${fmtAge(feed.age_secs)} · deviation ${dev > 0 ? "+" : ""}${dev} bps vs median${feed.fresh ? "" : " · excluded"}`;
   return `<div class="card">
-    <h3>${label} <span class="pill ${feed.fresh ? "ok" : "bad"}">${feed.fresh ? "fresh" : "stale · " + fmtAge(feed.age_secs) + " > max age"}</span></h3>
+    <h3>${label} ${badge}</h3>
     <div class="addr">${addr ? shortAddr(addr) : ""}</div>
-    <div class="price">${fmtPrice(feed.price, dp)}</div>
-    <div class="meta">${fmtAge(feed.age_secs)} · deviation ${dev > 0 ? "+" : ""}${dev} bps vs median</div>
+    <div class="price">${noData ? "—" : fmtPrice(feed.price, dp)}</div>
+    <div class="meta">${meta}</div>
     ${note ? `<div class="meta">${note}</div>` : ""}
     ${bar}</div>`;
 }
@@ -250,8 +259,8 @@ async function refreshLive() {
       feedCard(LIVE_LABELS[i] || "Feed " + i, "", f, 2,
         i === 2
           ? (f.fresh
-            ? "pull oracle · age " + fmtAge(f.age_secs) + " of 2h max age · written by RedStone's relayer, not by us"
-            : "pull oracle · age " + fmtAge(f.age_secs) + " exceeds 2h max age — stale payload excluded by design; guard needs min_quorum=2 agreeing fresh feeds, else it blocks (never serves on 1 feed)")
+            ? "pull oracle · within 2h max age · written by RedStone relayer"
+            : "pull oracle · stale payload excluded by design; guard needs 2 agreeing fresh feeds or it blocks")
           : "", report.ok ? report.median : q.median)).join("");
   } catch (e) {
     $("live-sub").textContent = "RPC error: " + e.message;
