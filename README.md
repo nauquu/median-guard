@@ -386,14 +386,11 @@ Upload-ready images in `docs/`: `logo-512.png` (512×512 logo),
 
 ## Demo video
 
-`docs/medianguard-demo.mp4` — exactly 68s, burned-in captions, flow:
+`docs/medianguard-demo.mp4` — 71s (v2, published), burned-in captions, flow:
 title → ① live BTC/USD guard → ② inject spike +50% (quorum trims it,
 withdrawal still works) → ③ divergence = blocked on-chain
 (architecture + decoded error / tx link) → closing “try it in 60
 seconds” card. No reset step is shown in the video; reset is a live-demo
-button. Post-capture copy note: frames still show the pre-2026-12-26
-header wording “Independent feeds”; current live copy says “Multiple
-feeds” — honest multi-feed wording, since the two Reflector feeds share
-one operator. Also linked from the BUIDL page.
+button. Also linked from the BUIDL page.
 
 MIT licensed. Built for Stellar Hacks: Full Orbit (DoraHacks), testnet only.
