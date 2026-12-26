@@ -1,0 +1,110 @@
+{
+    "captured_at_utc": "2026-12-26T15:16:17Z",
+    "contracts": {
+        "median_guard_demo_xlm_usd": "CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H",
+        "median_guard_live_btc_usd": "CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG",
+        "mock_oracles": [
+            "CDZMQTVAGCMJHUONQJ3LM3KPHRDD7RJYQLNHT4MPMZSMANFC7J32JT2F",
+            "CB3MJ2A3MDWYZ4YRAPCBLR5MWUOJJP4RZUBNBC67ZACMYPYBFWQEULGO",
+            "CBOEPATBVSARPOAUPJSIL772PBFR3J3DAKLXTUGHFUSMDFHL4XZ66OT2"
+        ],
+        "safe_vault": "CA2TWFX7UUOB454MDNPKLCSTSGZ7ZJDAK3YQCZSR4LNU3RHFBYZOY4ZJ"
+    },
+    "demo_guard": {
+        "asset": "XLM/USD (mock feeds)",
+        "check_100_bps": {
+            "filtered_count": 0,
+            "fresh_count": 3,
+            "max_deviation_bps": 0,
+            "median_14dp": "11743424522927",
+            "ok": true,
+            "quorum_count": 3,
+            "reason": 0
+        },
+        "guardrails": {
+            "check_budget_bps": 100,
+            "max_age_secs": 3600,
+            "min_feeds": 2,
+            "min_quorum": 2
+        },
+        "quote": {
+            "feed_age_secs": [
+                993,
+                989,
+                984
+            ],
+            "fresh_count": 3,
+            "ledger_timestamp": 1798298175,
+            "median_14dp": "11743424522927",
+            "median_usd": "0.11743424522927",
+            "min_feeds": 2,
+            "sufficient": true
+        }
+    },
+    "live_guard": {
+        "asset": "BTC/USD (testnet oracle values, not mainnet BTC)",
+        "check_100_bps": {
+            "filtered_count": 0,
+            "fresh_count": 2,
+            "max_deviation_bps": 20,
+            "median_14dp": "4920568550294673420",
+            "ok": true,
+            "quorum_count": 2,
+            "reason": 0
+        },
+        "guardrails": {
+            "check_budget_bps": 100,
+            "max_age_secs": 7200,
+            "min_feeds": 2,
+            "min_quorum": 2
+        },
+        "quote": {
+            "feeds": [
+                {
+                    "age_secs": 70,
+                    "deviation_bps": 20,
+                    "fresh": true,
+                    "index": 0,
+                    "label": "Reflector CEX/DEX",
+                    "price_14dp": "4930470861192234045",
+                    "price_usd": "49304.70861192234045"
+                },
+                {
+                    "age_secs": 70,
+                    "deviation_bps": -20,
+                    "fresh": true,
+                    "index": 1,
+                    "label": "Reflector DEX",
+                    "price_14dp": "4910666239397112796",
+                    "price_usd": "49106.66239397112796"
+                },
+                {
+                    "age_secs": 15730,
+                    "deviation_bps": 0,
+                    "fresh": false,
+                    "index": 2,
+                    "interpretation": "RedStone age 15730s exceeds the 7200s max age, so it is stale and excluded; the guard still passes on the two fresh Reflector feeds because min_quorum is 2.",
+                    "label": "RedStone adapter (pull oracle)",
+                    "price_14dp": "4932905758897000000",
+                    "price_usd": "49329.05758897000000"
+                }
+            ],
+            "fresh_count": 2,
+            "ledger_timestamp": 1798298170,
+            "median_14dp": "4920568550294673420",
+            "median_usd": "49205.68550294673420",
+            "min_feeds": 2,
+            "sufficient": true
+        }
+    },
+    "method": "Stellar CLI contract invoke with --send=no (RPC simulation; no transaction submitted)",
+    "network": "Stellar testnet",
+    "safe_vault": {
+        "demo_account_balance_stroops": "700000000",
+        "demo_account_balance_xlm": "70",
+        "runway_note": "At the UI default of 10 XLM per withdrawal, 70 XLM is seven withdrawals before the demo vault balance reaches zero, assuming no deposits or other visitors. Refill with the Deposit button; demo-wallet gas is separate and auto-tops-up via friendbot below 100 XLM."
+    },
+    "sanitization": "Public contract IDs and simulation outputs only. No secret keys, admin credentials, or private account data are included.",
+    "screenshot_note": "The fault-injection screenshot was captured before the Demo state modified banner was patched into the frontend. Absence of that banner in the screenshot is a capture-timing artifact; the current frontend includes the banner and one-click reset when feeds are spiked, diverged, stale, filtered, or blocked.",
+    "snapshot": "MedianGuard sanitized testnet proof snapshot"
+}

@@ -33,6 +33,12 @@ No wallet needed; every action is a real Stellar testnet transaction.
 
 ![MedianGuard fault-injection mode: mock feeds, SafeVault, one-click attacks](docs/demo-fault-injection.png)
 
+> Screenshot timing note: the fault-injection screenshot above was captured
+> before the **“Demo state modified”** banner was patched into the frontend.
+> Its absence in the image is a capture-timing artifact; the current demo
+> shows that banner, with one-click reset, whenever feeds are spiked,
+> diverged, stale, filtered, or blocked.
+
 ![MedianGuard architecture: feeds, quorum guard, SafeVault, SEP-40 tier](docs/architecture.svg)
 
 ## Live on Stellar testnet
@@ -185,6 +191,59 @@ alone needs only Rust. Clean-copy verified 2026-12-26: fresh copy without
 re-extended 2026-12-26 (`./scripts/extend-ttl.sh`, ~31 days). `deploy.sh` is
 the one-command redeploy for testnet resets/archival; it seeds mock prices
 from the live Reflector XLM/USD reading.
+
+## Verification & Ops Notes
+
+A sanitized, machine-readable proof snapshot is committed at
+[`docs/proof-snapshot-2026-12-26.json`](docs/proof-snapshot-2026-12-26.json).
+It records the 2026-12-26 15:16:17 UTC RPC-simulation outputs, contract IDs,
+RedStone age, quorum counts, and SafeVault balance. It contains public IDs
+and simulation outputs only — no secret keys or admin credentials.
+
+### DEMO vs LIVE guardrails
+
+| Instance | Feeds | `max_age_secs` | `min_feeds` / `min_quorum` | What judges may change |
+|---|---|---:|---:|---|
+| MedianGuard LIVE (BTC/USD) | Reflector CEX/DEX, Reflector DEX, RedStone adapter | 7,200 | 2 / 2 | Nothing in the UI; read-only live testnet feeds. RedStone may be stale and excluded, leaving the two Reflector feeds to agree or block. |
+| MedianGuard DEMO (XLM/USD) | Three mock oracles | 3,600 | 2 / 2 | Mock prices/timestamps via fault-injection buttons, using the embedded throwaway testnet demo key. SafeVault withdrawals call the demo guard at 100 bps. |
+
+Do not transfer conclusions between the two without noting the feed source:
+LIVE proves integration with real testnet oracle contracts; DEMO proves the
+consumer failure path under controlled faults. Both fail closed below two
+agreeing fresh feeds.
+
+### SafeVault runway and refill
+
+The proof snapshot shows **70 XLM** in SafeVault for the demo account. At the
+UI default withdrawal amount of 10 XLM, that is **seven withdrawals** before
+the demo vault balance reaches zero, assuming no deposits and no other
+visitors. This is vault principal, not gas. Refill it with **Deposit to
+SafeVault** in fault-injection mode. Demo-wallet gas is separate: the page
+checks it before fault-injection actions and requests a friendbot top-up
+when it falls below 100 XLM. If withdrawals start failing because the vault
+is empty rather than because the guard blocks, deposit first and then repeat
+the fault injection; the transaction log distinguishes the decoded guard
+error from an ordinary balance failure.
+
+### Reproduce the quorum proof in 3 commands
+
+These are simulation-only (`--send=no`); they submit no transaction and need
+no secret key. The public demo account is used only as the simulation source.
+
+```bash
+stellar contract invoke --network testnet --source-account GAVPEJVTU2Z5HEKMVKIQHA2FD43WJMFGKJFHJNVE7XX3MCVCZQTTMW2O --send=no --id CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG -- quote
+stellar contract invoke --network testnet --source-account GAVPEJVTU2Z5HEKMVKIQHA2FD43WJMFGKJFHJNVE7XX3MCVCZQTTMW2O --send=no --id CCFYSOS7OWYXLIOK62QQCAZQM5JFNKMBKMKHIVRHV2E6NG4LKQJL44IG -- check --max_deviation_bps 100
+stellar contract invoke --network testnet --source-account GAVPEJVTU2Z5HEKMVKIQHA2FD43WJMFGKJFHJNVE7XX3MCVCZQTTMW2O --send=no --id CBLIAWUINXMKPDG6YYOGQI2E4CH3NA6OUN7YCOSRHFWRMG3I47UJJQ5H -- check --max_deviation_bps 100
+```
+
+Expected shape, with prices/ages varying by ledger: command 1 shows each LIVE
+feed's `age_secs` and `fresh` flag (including RedStone); command 2 returns
+`ok`, `fresh_count`, `quorum_count`, `filtered_count`, and
+`max_deviation_bps` for LIVE at a 100 bps budget; command 3 returns the same
+quorum fields for DEMO. In the committed snapshot, LIVE was `ok=true`,
+fresh 2, quorum 2, filtered 0, max deviation 20 bps, with RedStone stale at
+15,730s; DEMO was `ok=true`, fresh 3, quorum 3, filtered 0, max deviation
+0 bps.
 
 ## Edge cases covered by tests
 
