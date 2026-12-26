@@ -18,6 +18,15 @@ live BTC/USD feeds, or open the
 [fault-injection mode](https://nauquu.github.io/median-guard/frontend/#demo)
 and break the oracles yourself (real testnet transactions, no wallet needed).
 
+**Judge it in 60 seconds:** ① Open the [live demo](https://nauquu.github.io/median-guard/frontend/) —
+three real BTC/USD feeds, guarded median, PASS/BLOCKED at your deviation
+budget. ② Switch to
+[fault injection](https://nauquu.github.io/median-guard/frontend/#demo):
+**Inject spike** (+50% on one feed) → quorum trims it, **Withdraw** still
+works. ③ **Inject divergence** or **staleness** → **Withdraw** fails
+on-chain with a verifiable hash, no funds move. ④ **Reset feeds** to restore.
+No wallet needed; every action is a real Stellar testnet transaction.
+
 ![MedianGuard live mode: three BTC/USD feeds and the guarded median](docs/demo-live.png)
 
 ![MedianGuard fault-injection mode: mock feeds, SafeVault, one-click attacks](docs/demo-fault-injection.png)
@@ -41,6 +50,10 @@ Sample transactions (2026-12-16):
   [`dd884740…67c34`](https://stellar.expert/explorer/testnet/tx/dd884740c426940dae6970bb133346cff478fb9256695feb945ad9cd7e767c34)
 - ✅ **Vault withdrawal at guarded price** ($0.117434):
   [`52388c1a…e86f3c`](https://stellar.expert/explorer/testnet/tx/52388c1ad1eb566eb45fec08edc4e1028226d6fc3dbd4786dd570ccc65e86f3c)
+
+Re-verified 2026-12-26: live guard `check(100 bps)` still passes (2 fresh
+Reflector feeds, max deviation 27 bps, RedStone stale and excluded), demo
+guard passes 3/3 after mock refresh, SafeVault holds 80 XLM, 22/22 tests pass.
 
 At deploy time the live guard read BTC/USD (live testnet oracle feed values)
 from three independent sources —
