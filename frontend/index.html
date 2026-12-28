@@ -97,15 +97,7 @@
       </div>
     </div>
     <div class="grid" id="live-feeds"></div>
-    <p class="small">Feeds: Reflector CEX/DEX + Reflector DEX (SEP-40, 14 decimals),
-      Chainlink Data Feeds BTC/USD (push feed, 24h heartbeat — judged against its own
-      heartbeat-aware max age) and the RedStone adapter (pull oracle, 8 decimals) —
-      normalized on-chain to 14 decimals. This instance requires <b>3 fresh feeds</b>
-      and a quorum of 2 agreeing within your deviation budget, or it blocks.
-      <b>Operator diversity:</b> the two Reflector feeds share one operator; Chainlink
-      is a second independent operator, RedStone a third when its pull payload is fresh.
-      A stale RedStone payload is excluded by design and the guard still runs on
-      Reflector + Chainlink. Contract
+    <p class="small"><span id="live-feeds-note"></span> Contract
       <a id="live-contract-link" target="_blank" rel="noopener"></a></p>
   </section>
 
@@ -180,8 +172,26 @@ const EXPLORER = "https://stellar.expert/explorer/testnet";
 const $ = id => document.getElementById(id);
 
 const LIVE_ASSETS = {
-  BTC: { guard: CFG.guardLive, labels: ["Reflector CEX/DEX", "Reflector DEX", "Chainlink Data Feeds", "RedStone adapter"] },
-  ETH: { guard: CFG.guardLiveEth, labels: ["Reflector CEX/DEX", "Chainlink Data Feeds", "RedStone adapter"] },
+  BTC: { guard: CFG.guardLive, minFresh: 3, labels: ["Reflector CEX/DEX", "Reflector DEX", "Chainlink Data Feeds", "RedStone adapter"],
+    note: `Feeds: Reflector CEX/DEX + Reflector DEX (SEP-40, 14 decimals),
+      Chainlink Data Feeds BTC/USD (push feed, 24h heartbeat — judged against its own
+      heartbeat-aware max age) and the RedStone adapter (pull oracle, 8 decimals) —
+      normalized on-chain to 14 decimals. This instance requires <b>3 fresh feeds</b>
+      and a quorum of 2 agreeing within your deviation budget, or it blocks.
+      <b>Operator diversity:</b> the two Reflector feeds share one operator; Chainlink
+      is a second independent operator, RedStone a third when its pull payload is fresh.
+      A stale RedStone payload is excluded by design and the guard still runs on
+      Reflector + Chainlink.` },
+  ETH: { guard: CFG.guardLiveEth, minFresh: 2, labels: ["Reflector CEX/DEX", "Chainlink Data Feeds", "RedStone adapter"],
+    note: `Feeds: Reflector CEX/DEX (SEP-40, 14 decimals),
+      Chainlink Data Feeds ETH/USD (push feed, 24h heartbeat — judged against its own
+      heartbeat-aware max age) and the RedStone adapter (pull oracle, 8 decimals) —
+      normalized on-chain to 14 decimals. This instance requires <b>2 fresh feeds</b>
+      and a quorum of 2 agreeing within your deviation budget, or it blocks.
+      <b>Operator diversity:</b> Reflector and Chainlink are independent operators;
+      RedStone is a third when its pull payload is fresh.
+      A stale RedStone payload is excluded by design and the guard still runs on
+      Reflector + Chainlink.` },
 };
 let liveAsset = "BTC";
 const DEMO_LABELS = ["Mock oracle A", "Mock oracle B", "Mock oracle C"];
@@ -244,11 +254,13 @@ function feedCard(label, addr, feed, dp, note = "", medianRaw = null) {
 }
 
 async function refreshLive() {
+  const asset = liveAsset;
   try {
-    const liveCfg = LIVE_ASSETS[liveAsset];
+    const liveCfg = LIVE_ASSETS[asset];
     const { value: q } = await simulate(liveCfg.guard, "quote");
     const { value: report } = await simulate(liveCfg.guard, "check",
       [Sdk.nativeToScVal(liveThreshold, { type: "u32" })]);
+    if (asset !== liveAsset) return; // tab switched mid-flight; don't paint stale asset
     $("live-median").textContent = fmtPrice(report.ok ? report.median : q.median, 2);
     $("live-sub").textContent =
       `${q.fresh_count} fresh feeds · quorum ${report.quorum_count} (min 2 — below that it blocks, never serves on 1 feed)` +
@@ -265,10 +277,10 @@ async function refreshLive() {
           : liveCfg.labels[i] === "RedStone adapter"
             ? (f.fresh
               ? "pull oracle · within 2h max age · written by RedStone relayer"
-              : "pull oracle · stale payload excluded by design; guard needs 3 fresh feeds or it blocks")
+              : `pull oracle · stale payload excluded by design; guard needs ${liveCfg.minFresh} fresh feeds or it blocks`)
             : "", report.ok ? report.median : q.median)).join("");
   } catch (e) {
-    $("live-sub").textContent = "RPC error: " + e.message;
+    if (asset === liveAsset) $("live-sub").textContent = "RPC error: " + e.message;
   }
 }
 
@@ -483,6 +495,10 @@ $("btn-reset").onclick = e => busy(e.target, async () => {
 
 function setLiveAsset(a){ liveAsset=a; $("live-label").textContent="Guarded median · "+a+"/USD";
   $("asset-btc").className="act"+(a==="BTC"?" primary":""); $("asset-eth").className="act"+(a==="ETH"?" primary":"");
+  $("live-feeds-note").innerHTML = LIVE_ASSETS[a].note;
+  $("live-median").textContent = "…"; $("live-sub").textContent = "reading feeds…";
+  const st=$("live-status"); st.textContent="…"; st.className="pill warn";
+  $("live-feeds").innerHTML = "";
   const link=$("live-contract-link"); link.href=`${EXPLORER}/contract/${LIVE_ASSETS[a].guard}`; link.textContent=shortAddr(LIVE_ASSETS[a].guard);
   refreshLive(); }
 $("asset-btc").onclick=()=>setLiveAsset("BTC");
@@ -510,6 +526,7 @@ for (const [id, addr] of [["live-contract-link", CFG.guardLive],
   a.textContent = shortAddr(addr);
 }
 
+$("live-feeds-note").innerHTML = LIVE_ASSETS[liveAsset].note;
 refreshLive();
 refreshDemo();
 ensureGas();
